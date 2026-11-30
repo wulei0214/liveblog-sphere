@@ -117,7 +117,10 @@ erDiagram
 |---|---|---|
 | `id` | uuid | PK |
 | `token_hash` | text | SHA-256 十六进制摘要；唯一；64 位小写十六进制；禁止存明文 token |
-| `created_by` | uuid | 引用创建者 profile |\n| `binding_mode` | text | 首期固定 `verified_primary_contact`；不启用 unbound bearer invite |\n| `bound_contact_type` | text | `email/phone`；具体载体依 ADR-T03 |\n| `bound_contact_hash` | text | 规范化已验证主联系方式的 HMAC-SHA-256；pepper 仅在服务端 |
+| `created_by` | uuid | 引用创建者 profile |
+| `binding_mode` | text | 首期固定 `verified_primary_contact`；不启用 unbound bearer invite |
+| `bound_contact_type` | text | `email/phone`；具体载体依 ADR-T03 |
+| `bound_contact_hash` | text | 规范化已验证主联系方式的 HMAC-SHA-256；pepper 仅在服务端 |
 | `expires_at` | timestamptz | 必填；必须晚于创建时间 |
 | `claimed_by`, `claimed_at` | uuid / timestamptz | 两者同时为空或同时非空；唯一领取者 |
 | `revoked_by`, `revoked_at` | uuid / timestamptz | 撤销者和时间；撤销后不可领取 |
