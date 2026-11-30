@@ -158,6 +158,22 @@ FROM public.profiles AS p
 LEFT JOIN public.community_memberships AS m ON m.user_id = p.id
 WHERE p.directory_visible IS DISTINCT FROM COALESCE(m.status = 'active', false);
 
--- 16. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
+-- 16. Column-level privilege check for the internal profile directory projection.
+-- Expected for authenticated: both values are false. This catalog check does NOT prove
+-- that a policy can reference the protected column at runtime; DB-05 must test that.
+SELECT
+  has_column_privilege('authenticated', 'public.profiles', 'directory_visible', 'SELECT')
+    AS authenticated_can_select_directory_visible,
+  has_column_privilege('authenticated', 'public.profiles', 'directory_visible', 'UPDATE')
+    AS authenticated_can_update_directory_visible;
+
+-- 17. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
 -- active reader, publisher, manager-only, suspended, removed and tombstone/rebound identity.
+-- Explicitly verify authenticated can SELECT the approved profile directory fields while
+-- lacking direct SELECT/UPDATE on directory_visible, even though profiles RLS predicates
+-- reference that column. Do not solve a failure by granting directory_visible to clients;
+-- redesign the policy/projection boundary and repeat the test instead.
+-- For E (suspended) and F (removed), assert INSERT post_revisions, INSERT post_tags and
+-- DELETE post_tags are rejected; after E is reactivated, only otherwise-authorized writes
+-- succeed. Also verify favorites_self_delete follows the active-membership rule.
 -- Assert positive AND negative outcomes for every table, RPC and Storage operation.
