@@ -61,7 +61,7 @@
 | DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件 actor/subject 使用 profile ID；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
 | DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
 | DB-09 | current_profile_id() 安全专项 | SECURITY DEFINER 函数、ACL、search_path、函数所有者与 RLS 调用审查 | 无参数；只映射当前 auth.uid()；SET search_path=''; 全对象 schema-qualified；REVOKE PUBLIC/anon；仅 GRANT authenticated；运行 Supabase Advisors；验证调用者只能得到自身 profile ID | DB-01 |
-| DB-10 | profile 列级权限 | Data API profile SELECT/UPDATE grants 与 RLS | authenticated 只能 SELECT 批准的公开字段；只能 UPDATE display_name/avatar_url/bio；不能读取/修改 auth_user_id 和匿名化内部字段 | DB-01/DB-04 |
+| DB-10 | profile 列级权限与目录投影 | Data API profile SELECT/UPDATE grants、RLS 与 directory_visible 同步 | authenticated 只能 SELECT 批准的公开字段；只能 UPDATE display_name/avatar_url/bio；不能读取/修改 auth_user_id、匿名化字段和 directory_visible；成员状态变更必须在同一事务同步投影 | DB-01/DB-04 |
 
 ## 3.1 Taxonomy 管理任务
 
@@ -74,7 +74,7 @@
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
 | CONTENT-01 | 文章 CRUD 与可见性 | draft/published/archived，members 默认，public 关闭 | 读取列表/详情/搜索都执行同一权限；草稿仅 active 作者可见 | DB-02/04 |
-| MEMBER-02 | 暂停/移除/恢复内容访问 | 成员状态变更、历史文章与草稿访问策略 | 移除作者已发布文章仍对其他 active members 可见；作者失去成员区访问；草稿仅保留不开放；恢复 active 后本人文章/草稿/修订自动恢复 | DB-04, ADR-P07 |
+| MEMBER-02 | 暂停/移除/恢复内容访问 | 成员状态变更、directory_visible 同步、历史文章与草稿访问策略 | 移除作者已发布文章仍对其他 active members 可见；作者失去成员区访问；草稿仅保留不开放；恢复 active 后本人文章/草稿/修订自动恢复；directory_visible 与 membership 状态事务一致 | DB-04, ADR-P07 |
 | CONTENT-02 | 版本历史和自动保存 | revision 快照、恢复新版本、保存状态 | 不静默丢失草稿；修订恢复生成新版本；保留策略由审批确认 | CONTENT-01 |
 | CONTENT-03 | 分类/标签 | categories/tags/post_tags | 不使用 tags 数组作为正式关系源 | DB-02 |
 | COMMENT-01 | 评论与一级回复 | comments.parent_id | 回复属于同一 post；数据库/服务端阻止二级以上嵌套 | DB-02/04 |
