@@ -1,90 +1,82 @@
 # LiveBlog Sphere 产品与技术决策台账（ADR）
 
-- 版本：1.1.0
+- 版本：1.2.0
 - 日期：2026-11-30
-- 状态：核心产品决策已确认；技术平台及部分细节待决策
+- 状态：核心产品决策已确认；后端平台、登录方式和部署区域仍待决策
 
-状态约定：`ACCEPTED` 已确认；`PROPOSED` 待负责人确认；`DEFERRED` 延后；`BLOCKED` 前置条件未满足。
+状态约定：`ACCEPTED` 已由负责人确认；`PROPOSED` 待确认；`DEFERRED` 延后；`BLOCKED` 前置条件未满足。
 
 ## 1. 已确认决策
 
-| ADR | 决策 | 当前结论 | 状态 |
+| ADR | 决策 | 正式结论 | 状态 |
 |---|---|---|---|
-| ADR-P01 | 文章默认可见范围 | 已发布文章默认 `members`；公开发布默认关闭；草稿仅作者可见 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P02 | 首期成员加入方式 | 仅邀请加入；单次使用邀请；首期不开放自行注册 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P02-A | 未来自行注册 | 后续阶段可以开放注册；注册成功不自动获得发布权限；需管理员审批或未来经批准的资格机制 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P03 | 统一身份 | 所有加入者统一为社区成员；不建立读者/作者两套互斥账号 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P03-A | 发布权限 | `publish_posts` 与成员身份分离；首期受邀成员默认授予；未来自注册用户默认不授予 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P03-B | 发布权限授予方式 | 管理员可授予/撤销；未来可增加发布资格申请/任务判断；首期不做复杂积分成就体系 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P04 | 作者直接发布 | 有 `publish_posts` 的成员可以直接发布自己的文章，不要求每篇先由编辑审批 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P05 | 收藏 | 收藏是独立于点赞的私人关系；首期保留收藏、不开发点赞 | <badge>ACCEPTED · 2026-11-30</badge> |
-| ADR-P06 | Live 范围 | Live 指 L1 近实时刷新；不做 SSE/WebSocket 或事件直播流 | <badge>ACCEPTED · 前序确认</badge> |
-| ADR-P07 | 成员暂停/移除后的历史内容 | 建议保留既有已发布文章对其他 active members 可见，保持原 visibility；移除成员失去成员区访问；内容下架走独立治理流程 | <badge>PROPOSED</badge> |
-| ADR-P08 | 账号注销与 Auth 删除 | 现有 RESTRICT FK 阻止物理删除 Auth 用户；建议业务 profile 独立于 Auth identity，以匿名化 tombstone 保留必要内容归属；需负责人/法律审查 | <badge>PROPOSED · P0 schema gate</badge> |
-| ADR-P09 | 成员目录可见性 | 建议仅 active members 查看 active members 的公开资料字段；认证手机号/邮箱不进入 profile、不向普通管理者暴露 | <badge>PROPOSED</badge> |
-| ADR-P10 | 邀请绑定与投递 | 建议邀请绑定受邀人的已验证邮箱/手机号；若使用不绑定的 bearer link，必须警示转发风险并采用安全链接投递。依赖 ADR-T03 登录方式 | <badge>PROPOSED</badge> |
-| ADR-P11 | 用户名改名与重用 | 建议保留旧用户名历史映射并设冷却期，防止熟人社区中的身份冒充；冷却期限待确认 | <badge>PROPOSED</badge> |
+| ADR-P01 | 文章默认可见范围 | 已发布文章默认 `members`；公开发布默认关闭；草稿仅作者可见 | ACCEPTED |
+| ADR-P02 | 首期成员加入方式 | 仅邀请加入；单次使用邀请；首期不开放自行注册 | ACCEPTED |
+| ADR-P02-A | 未来自行注册 | 后续可以开放注册；注册成功不自动获得发布权限 | ACCEPTED |
+| ADR-P03 | 统一成员身份 | 所有加入者统一为社区成员，不建立读者/作者两套账号 | ACCEPTED |
+| ADR-P03-A | 发布权限 | `publish_posts` 与成员身份分离；首期受邀成员默认授予；未来自注册成员默认不授予 | ACCEPTED |
+| ADR-P03-B | 发布权限授予 | 管理员可授予/撤销；未来可增加资格申请/任务判断；首期不做复杂积分成就 | ACCEPTED |
+| ADR-P04 | 作者直接发布 | 有 `publish_posts` 的成员可直接发布自己的文章，不要求逐篇审批 | ACCEPTED |
+| ADR-P05 | 收藏 | 收藏独立于点赞且仅本人可见；首期不开发点赞 | ACCEPTED |
+| ADR-P06 | Live 范围 | Live 指 L1 近实时刷新；不做 SSE/WebSocket 或事件直播流 | ACCEPTED |
+| ADR-P07 | 成员暂停/移除后的历史内容 | 已发布文章保留原可见范围，对其他 active members 继续可见；作者暂停/移除期间失去成员区访问；草稿保留但作者不可访问，交由后续获批的内容治理/恢复流程处置；恢复为 active 后作者对本人文章和草稿的访问自动恢复 | ACCEPTED · 2026-11-30 |
+| ADR-P08 | 账号注销与 Auth 身份解绑 | 采用 B：`profiles` 是稳定业务主体，`auth.users` 是可替换认证身份；`profiles.auth_user_id` 使用 `ON DELETE SET NULL` + 非 NULL 唯一索引；注销时匿名化 profile、撤销成员/权限并解除 Auth 绑定，文章/评论/修订/审计继续引用 tombstone profile | ACCEPTED · 2026-11-30 |
+| ADR-P09 | 成员资料可见性 | active members 可查看 active members 的公开资料字段；为已发布文章署名所需的作者 tombstone/历史作者资料可展示最小署名；手机号/邮箱不存入 profiles；suspended 成员可读取和更新自己的资料，但不能浏览其他成员目录 | ACCEPTED · 2026-11-30 |
+| ADR-P10 | 邀请绑定与投递 | 邀请绑定经验证的主联系方式；具体为邮箱或手机号依 ADR-T03 登录方式决定；首期不允许 unbound bearer invite；使用 HMAC-SHA-256 摘要，不保存明文联系方式或 token | ACCEPTED · carrier pending ADR-T03 |
+| ADR-P11 | 用户名改名与重用 | 保留用户名历史映射并设置冷却期，避免熟人社区身份冒充；具体期限在上线前确定 | PROPOSED |
+| ADR-T12 | 受信任写入网关 | 邀请/成员/权限/社区设置等跨表写操作必须经受信任服务端和事务边界；Supabase 候选为 Edge Functions + 受限事务 RPC，最终平台待 POC | ACCEPTED · security boundary; provider implementation pending |
+| ADR-T13 | 图片存储访问模型 | 首期成员资源使用 private bucket + Storage RLS/短时 signed URL；供应商和区域待 POC | PROPOSED |
+| ADR-T14 | 速率限制与滥用防护 | 邀请领取、OTP、评论、收藏、资料更新和邀请生成设置 IP/user/admin 维度限流；具体阈值待 POC 与试用风险确认 | PROPOSED |
 
-## 2. 身份、权限和数据约束
+## 2. 身份、成员资格和权限约束
 
-1. `profiles` 描述用户资料；`community_memberships` 表达是否有效加入社区；`member_permissions` 表达用户能力。
-2. `publish_posts` 不作为用户角色字段，不写入用户可编辑的 user metadata。
-3. 首期邀请接受成功后，成员和 `publish_posts` 必须在受信任事务中创建；`grant_source = invite_default`。
-4. 管理员本身仍是社区成员；管理成员/邀请的权限与写文章的权限分离。
-5. 每次授权和撤销都必须保留事件记录，不能只覆盖一个 boolean 而丢失历史。
-6. 发布权限撤销后，成员继续拥有阅读、评论、收藏能力；写作/编辑/发布操作被拒绝。既有文章不自动删除或自动变成公开内容；如需隐藏，走独立内容治理流程。
-7. 旧本地演示 `user/editor/admin`、密码和 `followers/following` 数组只作为历史兼容数据；正式云端模型不得直接照搬。
+1. `profiles.id` 是永久稳定的业务主体 ID，不等于 Auth UUID，也不随认证提供方变化。
+2. `profiles.auth_user_id` 是当前认证身份映射，可空；每个 Auth 用户最多绑定一个 profile，一个 profile 同一时刻最多绑定一个 Auth 用户。
+3. `community_memberships.user_id`、`member_permissions.user_id`、内容作者字段和审计主体字段全部引用 `profiles(id)`，不直接引用 `auth.users(id)`。
+4. `current_profile_id()` 是唯一的 Auth→业务身份转换入口；函数只依据当前 JWT 的 `auth.uid()` 查找自己的映射，不接受 user/profile 参数。
+5. `publish_posts` 不作为用户角色字段，不写入可由用户编辑的 user metadata。
+6. 首期邀请领取成功后，必须在同一受信任事务中完成 invitation claim、profile 绑定/创建、membership 激活、默认授予 `publish_posts` 和事件审计。
+7. 管理员本身仍是社区成员；`manage_members` 与 `publish_posts` 分离。
+8. 每次授权、撤销、成员状态变化和邀请生命周期变化均须追加审计事件。
+9. 被移除成员的已发布文章不因作者状态变化自动删除、归档或公开；草稿不对其他成员开放。
+10. Auth 用户物理删除只解除 `profiles.auth_user_id`；不得级联删除业务 profile 或其内容/审计关系。
 
 ## 3. 技术待决策与阻塞项
 
 | ADR | 问题 | 当前记录 | 状态 |
 |---|---|---|---|
-| ADR-T01 | 最终后端平台 | Supabase 与其他托管 PostgreSQL 方案尚未完成 POC；本 SQL 是 PostgreSQL 目标模型，不代表平台已批准 | PROPOSED |
-| ADR-T02 | Supabase project ref | README 记载 `wkywjpjfhpyxffsmmgka`；`supabase/config.toml` 和客户端指向 `ppdgfbixivvdpxjhfuva`；必须由负责人核验项目归属及数据 | BLOCKED |
-| ADR-T03 | 登录方式 | 手机号、邮箱或组合方式尚未最终批准；本地固定 OTP 不是生产认证 | PROPOSED |
-| ADR-T04 | 目标部署区域/网络 | 需按主要用户地区进行网页登录、API、登录、图片上传下载的真实网络 POC | PROPOSED |
-| ADR-T05 | 生产认证账号创建 | Supabase Auth / 其他身份服务选择后，才确定邀请接受与 profile 创建实现 | BLOCKED |
-| ADR-T06 | 管理员恢复/交接 | 需要至少一名可恢复的最高管理权限责任人；交接流程待设计 | PROPOSED |
-| ADR-T07 | 内容治理权限 | 是否设 `moderate_content`、编辑角色、管理员是否可处理他人内容，需独立权限矩阵 | PROPOSED |
-| ADR-T08 | 软删除/保留期限 | 删除恢复、永久清理及法律保留期限待确认 | PROPOSED |
-| ADR-T09 | 修订保留 | 最近 20 个有效版本是建议值，不是已批准的强制保留数量 | PROPOSED |
-| ADR-T10 | 图片存储 | Supabase Storage 或其他对象存储未定；区域与访问策略需 POC | PROPOSED |
-| ADR-T11 | 中文全文搜索 | 先进行小数据集检索 POC，再决定 PostgreSQL 扩展或外部搜索 | PROPOSED |
-| ADR-T12 | 受信任写入网关 | 推荐用服务端受信任网关承接邀请/成员/权限/设置等跨表事务；若采用 Supabase，候选为 Edge Functions + 受限事务 RPC；必须验证 actor capability，secret 不进浏览器 | PROPOSED · P0 architecture gate |
-| ADR-T13 | 图片存储访问模型 | 首期成员资源使用 private bucket + RLS/短时 signed URL；public asset 单独审查；存储供应商仍待 POC | PROPOSED |
-| ADR-T14 | 速率限制与滥用防护 | 邀请领取、OTP、评论、收藏、资料更新和邀请生成设置 IP/user/admin 维度限流；具体阈值按 POC 和风险确认 | PROPOSED · P0 before pilot |
+| ADR-T01 | 最终后端平台 | Supabase 与其他托管 PostgreSQL 方案尚未完成 POC | PROPOSED |
+| ADR-T02 | Supabase project ref | README 记载 `wkywjpjfhpyxffsmmgka`；`supabase/config.toml` 和客户端指向 `ppdgfbixivvdpxjhfuva`；必须由负责人核验 | BLOCKED |
+| ADR-T03 | 登录方式 | 手机号、邮箱或组合方式尚未批准；本地固定 OTP 不是生产认证 | PROPOSED |
+| ADR-T04 | 目标部署区域/网络 | 需按主要用户地区进行网页登录、API、登录和图片传输 POC | PROPOSED |
+| ADR-T05 | 生产认证账号创建 | 依赖 Auth provider 选型；不得由浏览器创建/绑定业务 profile | BLOCKED |
+| ADR-T06 | Owner 恢复/交接 | 需要可恢复的最高管理权限责任人和双人交接机制 | PROPOSED |
+| ADR-T07 | 内容治理权限 | `moderate_content`、被移除作者草稿处置及管理员内容操作范围需单独权限矩阵 | PROPOSED |
+| ADR-T08 | 注销保留期限 | tombstone、审计、联系方式摘要的保留期限及法律例外待负责人/法律顾问核验 | PROPOSED |
+| ADR-T09 | 修订保留 | 最近 20 个有效版本为建议值，不是已批准的强制保留数量 | PROPOSED |
+| ADR-T10 | 图片存储 | Storage 供应商、区域与费用待 POC | PROPOSED |
+| ADR-T11 | 中文全文搜索 | 先进行小数据集检索 POC | PROPOSED |
+| ADR-T15 | 联系方式绑定与恢复 | 联系方式载体依 T03；是否保留联系方式 HMAC 用于账号恢复须纳入隐私告知和保留期限评审 | PROPOSED |
 
-## 4. 数据库设计决策
+## 4. 数据库决策
 
-- 单一社区：首期不引入 `tenant_id` / 多租户模型。
-- 身份主键：若最终采用 Supabase，`auth.users.id` 是身份来源，`profiles.id` 与之 1:1。
-- 用户资料表不得保存密码；手机号/邮箱等认证凭据由 Auth 管理，不复制到公开 profile。
-- 邀请 token 使用高熵随机值，数据库只存 SHA-256 摘要；领取使用条件更新和事务，防止并发复用。
-- 当前权限表存储生效状态，权限事件表追加记录每次 grant/revoke。
-- 文章正文以 Markdown 为事实源；标签和收藏用关系表，评论使用独立表，不再嵌入文章 JSON。
-- 文章状态首期采用 `draft/published/archived`；暂不建设定时发布。
-- `visibility` 只有 `members/public`；默认 `members`。草稿访问由状态与 RLS 控制，不因 `visibility` 让草稿可见。
-- 所有公开 schema 表启用 RLS，并显式最小化 grants；首期不向 `anon` 授予业务表读取权限。
+- 单一社区，首期不引入多租户 `tenant_id`。
+- `profiles.id` 由业务数据库生成 UUID；`profiles.auth_user_id` 可空并 FK 到 `auth.users(id) ON DELETE SET NULL`，建立 `WHERE auth_user_id IS NOT NULL` 的唯一索引。
+- Auth 删除后，唯一索引槽位释放；重新注册不能自动认领旧 profile，必须通过已验证联系方式/邀请或人工恢复流程完成可信重绑。
+- 业务表、内容表和审计表一律引用 `profiles(id)`；历史审计的主体和 actor 外键使用 `ON DELETE RESTRICT`，保留 tombstone 归属。
+- profile 仅包含公开资料及内部身份映射字段；手机号/邮箱不存入 `profiles`。Data API 只授予公开字段 SELECT，身份映射字段不得暴露。
+- `current_profile_id()` 是唯一的 `SECURITY DEFINER` RLS 身份桥接例外：空 search_path、schema-qualified 对象、无参数、内部使用 auth.uid()、拒绝 PUBLIC/anon 执行、仅 authenticated 可执行；必须独立安全审查并运行 Supabase Advisors。
+- 邀请 token 与联系方式均不存明文；token 使用高熵随机值摘要，联系方式使用服务端 secret 参与的 HMAC-SHA-256，避免低熵手机号/邮箱的离线字典攻击。
+- 首期邀请 binding_mode 固定为 `verified_primary_contact`；不启用开放 bearer invite。
+- 文章正文以 Markdown 为唯一事实源；标签、评论、收藏和权限使用关系表。
+- 所有 public schema 业务表启用 RLS，并显式最小化 grants；首期不向 anon 授予业务表读取权限。
 
 ## 5. 旧文档与旧模型冲突处置
 
-本台账和 [产品需求基线](PRODUCT-REQUIREMENTS.md) 优先于 2026-10-30 之前的初步云端路线设想。旧 `docs/REFACTOR-ROADMAP.md` 中“所有普通 user 默认可以发布文章”及“已发布文章对访客公开”的早期建议已被 ADR-P01/P03 替代。旧角色定义不再作为正式云端权限设计依据，但不意味着现在删除本地演示代码。
+本台账和 [产品需求基线](PRODUCT-REQUIREMENTS.md) 优先于旧路线设想。旧模型中的普通 user 默认可发布、访客默认可见、Auth UUID 直接作为全部业务主键等假设均已被本台账替代；这不代表现在删除本地演示代码。
 
 ## 6. 决策变更规则
 
-- 已确认决策如需修改，必须新增修订记录，写明原因、影响的需求、数据兼容和迁移要求。
-- 开发人员不得把 `PROPOSED` 当作批准，不得自行决定 Supabase ref、认证方式、公开内容策略或用户数据清理策略。
-- 影响身份、权限、可见范围、邀请凭证或数据库迁移的决定，必须在对应开发任务启动前批准。
-
-## 3.1 合并前必须由负责人签署的产品/数据决策
-
-以下内容会改变 RLS、外键、数据保留或邀请流程，不应由开发人员自行选择：
-
-1. **ADR-P08 账号注销与外键策略：** 选择 Auth tombstone、业务主体独立于 Auth，或级联清除内容。建议 B（profile 独立主体），但须完成隐私/法律审查；在此之前禁止生产 migration。
-2. **ADR-P07 被移除成员的内容：** 是否保留已发布内容对 active members 可见。建议保留已发布文章，草稿仍私有；下架走内容治理流程。
-3. **ADR-P09 成员目录：** 是否只展示 active members 的 profile。建议 active-to-active，且不展示手机号/邮箱。
-4. **ADR-P10 邀请绑定：** 是否绑定受邀人身份（邮箱/手机号）及具体投递渠道。建议绑定；需要先签署 ADR-T03 登录方式。
-5. **ADR-T12 受信任写入网关：** 选择 Edge Function/其他 backend 的最终实现；在此之前邀请、权限和成员变更不得让浏览器直写底表。
-6. **ADR-T14 限流：** 试用前批准每类操作的配置阈值和告警责任人。
-
-SQL 中 profile directory 和 soft-delete 作者读取已采用最小暴露的参考策略；若上述 ADR 选择不同方案，须在 migration 前同步修改。
+- 已确认决策如需修改，必须新增修订记录，写明原因、影响需求、数据兼容和迁移要求。
+- 开发人员不得把 PROPOSED 当作批准，不得自行决定 Supabase ref、认证方式、联系方式 HMAC 保留期限或公开内容策略。
+- 身份、权限、可见范围、邀请凭证或数据库迁移变更，必须在任务启动前有对应 ADR 和回滚/恢复方案。
