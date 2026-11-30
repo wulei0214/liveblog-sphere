@@ -66,7 +66,7 @@
 - Auth 删除后，唯一索引槽位释放；重新注册不能自动认领旧 profile，必须通过已验证联系方式/邀请或人工恢复流程完成可信重绑。
 - 业务表、内容表和审计表一律引用 `profiles(id)`；历史审计的主体和 actor 外键使用 `ON DELETE RESTRICT`，保留 tombstone 归属。
 - profile 仅包含公开资料及内部身份映射字段；手机号/邮箱不存入 `profiles`。Data API 只授予公开字段 SELECT，身份映射字段不得暴露。
-- `current_profile_id()` 是唯一的 `SECURITY DEFINER` RLS 身份桥接例外：空 search_path、schema-qualified 对象、无参数、内部使用 auth.uid()、拒绝 PUBLIC/anon 执行、仅 authenticated 可执行；必须独立安全审查并运行 Supabase Advisors。
+- `current_profile_id()` 是唯一的 `SECURITY DEFINER` RLS 身份桥接例外：空 search_path、schema-qualified 对象、无参数、内部使用 auth.uid()、Supabase 下由 postgres 持有、拒绝 PUBLIC/anon 执行、仅 authenticated 可执行；必须独立安全审查并运行 Supabase Advisors。
 - 邀请 token 与联系方式均不存明文；token 使用高熵随机值摘要，联系方式使用服务端 secret 参与的 HMAC-SHA-256，避免低熵手机号/邮箱的离线字典攻击。
 - 首期邀请 binding_mode 固定为 `verified_primary_contact`；不启用开放 bearer invite。
 - 文章正文以 Markdown 为唯一事实源；标签、评论、收藏和权限使用关系表。
