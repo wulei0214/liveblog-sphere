@@ -51,6 +51,7 @@ WHERE schemaname = 'public' AND tablename = 'profiles'
 
 -- 6. Verify current_profile_id() security attributes and role execution.
 SELECT p.oid::regprocedure AS function_name,
+       pg_get_userbyid(p.proowner) AS function_owner,
        p.prosecdef AS security_definer,
        p.proconfig AS function_settings,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute,
@@ -59,7 +60,7 @@ FROM pg_proc AS p
 JOIN pg_namespace AS n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname = 'current_profile_id';
 
--- Expected: SECURITY DEFINER=true; search_path=""; authenticated=true; anon=false.
+-- Expected: owner=postgres; SECURITY DEFINER=true; search_path=""; authenticated=true; anon=false.
 -- Inspect PUBLIC ACL explicitly and run Supabase Advisors in the target isolated project.
 
 -- 7. profiles must not contain raw email/phone columns.
