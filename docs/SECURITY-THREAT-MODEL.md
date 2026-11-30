@@ -1,6 +1,6 @@
 # LiveBlog Sphere 安全威胁模型
 
-- 版本：1.0.0
+- 版本：1.1.0
 - 日期：2026-11-30
 - 状态：设计基线；尚未在真实后端环境验证
 - 适用范围：首期邀请制熟人内容社区；Supabase 为候选而非已批准的生产后端
@@ -58,8 +58,9 @@
 | TM-09 | 管理员变更成员/权限后无审计 | membership_events、member_permission_events、invitation_events 同事务追加 | 每种管理动作检查事件一致性，禁止 UPDATE/DELETE |
 | TM-10 | service-role/secret key 泄漏或越权使用 | 仅服务端 secrets；最小化使用；每个 gateway 显式验证 actor capability；密钥轮换和审计 | 前端 bundle / Git 无 secret；低权限 actor 调用管理 endpoint 被拒 |
 | TM-11 | 评论、收藏、OTP 或邀请创建遭自动化滥用 | IP/user/admin 维度速率限制、退避、配额、异常告警 | 超限返回 429/冷却；合法低频请求仍成功 |
-| TM-12 | Auth 用户删除与业务外键冲突，或误删他人内容 | ADR-P08 在 migration 前明确 identity tombstone / profile decouple / content purge | Auth 删除、匿名化、外键、保留文章和审计数据组合测试 |
-| TM-13 | 账号/成员状态和文章可见性语义混乱 | ADR-P07 明确 suspended/removed 后内容规则；membership 与 moderation 分离 | 作者暂停/移除后，作者与其他成员的预期访问结果均测试 |
+| TM-12 | Auth 用户删除与业务外键冲突，或误删他人内容 | 稳定 profiles.id；仅 profiles.auth_user_id -> auth.users ON DELETE SET NULL；业务/审计 FK -> profiles ON DELETE RESTRICT；注销只做 tombstone | Auth 删除后 auth_user_id 置空；文章/评论/审计仍关联原 profile；禁止业务数据级联删除 |
+| TM-13 | 账号/成员状态和文章可见性语义混乱 | 已发布内容可见性按读者 membership 判断；作者被移除不自动下架；草稿作者仅 active 时可读；恢复后访问恢复 | 移除作者的已发布文章仍对其他 active members 可见；移除作者不可读草稿；恢复后草稿可读 |
+| TM-14 | 恶意用户调用身份映射函数或尝试伪造 profile_id | current_profile_id() 无参数，只使用 auth.uid() 查找映射；SECURITY DEFINER 空 search_path；撤销 PUBLIC/anon，authenticated 最小执行 | 任意用户调用只能得到自己的 profile ID；无映射返回 NULL；不能传入其他 user/profile ID；函数 ACL 与 Supabase Advisors 检查通过 |
 
 ## 5. 强制安全验收身份矩阵
 
@@ -78,9 +79,9 @@
 
 ## 6. 试用前安全门槛
 
-- ADR-P07/P08/P09/P10、ADR-T12/T13/T14 获得负责人批准。
+- 已确认的 ADR-P07/P08/P09/P10 与 ADR-T12 已落实到参考设计；ADR-T03/T08/T13/T14 等未决依赖在上线前完成。
 - 所有 public schema 业务表启用 RLS；grants 与 policies 独立检查。
-- 不存在浏览器可调用的无权限限制管理 RPC；SECURITY DEFINER 函数经逐项评审。
+- 不存在浏览器可调用的无权限限制管理 RPC；current_profile_id() 作为唯一例外通过专项评审，其余 SECURITY DEFINER 函数须单独批准。
 - Storage 不通过永久公开 URL 暴露成员内容。
 - OTP、邀请码、评论、收藏、资料修改和邀请创建有速率限制/配额。
 - 审计事件覆盖邀请、成员、权限和关键内容治理；日志没有明文 token、手机号、邮箱或文章私密正文。
@@ -91,5 +92,5 @@
 
 - 后端平台、Supabase project ref、登录方式和部署区域仍未批准；本文威胁控制尚未实测。
 - SQL 文件是设计参考，不是 production migration；文档静态检查不能证明 RLS 安全。
-- 成员移除后的历史内容策略、账号注销方案和邀请身份绑定仍为 PROPOSED。
+- ADR-P07/P08/P09 已确认；邀请绑定策略已确认，但具体联系方式载体仍依赖 ADR-T03。注销后的联系方式 HMAC 是否保留、保留期限和恢复自动化仍待 ADR-T08/T15。
 - 在隔离环境完整跑通安全测试之前，不得宣称“生产级安全”或开放公网注册/公开发布。
