@@ -101,8 +101,47 @@ Data adapters
 - `public` 文章只有在后续明确启用公开发布、匿名 API 授权、RSS/SEO 和缓存规则后才能对外公开。
 - 成员可见内容必须同时受应用路由、数据 API、RLS、搜索结果、图片资源、RSS 和缓存策略约束。
 - 收藏列表仅本人可读；管理员默认不得读取成员私人收藏。
-- 邀请明文 token 只在生成/发送时短暂出现；数据库只存 SHA-256 摘要，不记录到日志。
+- 邀请明文 token 只在生成/发送时短暂出现；数据库只存 SHA-256 摘要，不记录到日志或分析系统。
 - Supabase `service_role` 或任何可绕过 RLS 的密钥只能保存在受信任服务端，不得放入浏览器或提交到 Git。
+
+### 6.1 受信任写入网关（ADR-T12 待批准）
+
+跨表事务和高权限动作不能由浏览器直接写表，包括邀请生成/撤销/领取、成员状态变更、权限授予/撤销、community settings 和 taxonomy 管理。若采用 Supabase，候选实现为 Edge Functions + 受限数据库事务/RPC：
+
+- Edge Function 接收用户 JWT，验证会话和 actor；不能只信任请求体里的 actor_id/user_id。
+- 所有管理动作必须从数据库当前权限记录检查 `manage_members` 等能力；不能信任 user_metadata 或前端角色。
+- 事务 RPC 固定 `search_path`、使用 schema-qualified 对象、最小化 EXECUTE grants；若确需 SECURITY DEFINER，放入非暴露 schema 并进行单独审查。
+- service-role/secret key 仅作为服务端 secret；如某个 gateway 使用它绕过 RLS，必须在服务端显式重新执行 actor 授权检查，并对每条路径做拒绝用例。
+- 用户级内容 CRUD 仍应优先由 RLS + authenticated 用户 JWT 执行；不要让所有业务操作都绕过 RLS。
+
+最终平台与执行形态未定，本节定义安全边界，不代表 Edge Functions 已获最终选型。
+
+### 6.2 速率限制与滥用防护
+
+上线试用前必须在网关/Edge Function 层实现分级限流：
+
+| 操作 | 维度 | 最低控制要求 |
+|---|---|---|
+| OTP 发送/验证 | IP、手机号/邮箱标识、设备/会话 | 发送频率、失败次数、冷却；配置 CAPTCHA/供应商能力 |
+| 邀请验证/领取 | IP、已认证 user、token hash | 无效 token 失败限次、渐进退避、统一错误反馈 |
+| 邀请创建 | 管理员 ID、社区 | 未使用邀请数量上限、创建频率、撤销能力 |
+| 评论/收藏/资料修改 | user ID、IP | 频率/突发上限、重复请求幂等、异常告警 |
+
+具体数字由后端 POC 和负责人签署的安全配置确定，不在文档臆造。HTTP 429 应提供合理重试提示；日志不得出现明文邀请 token、手机号、邮箱或私密内容。
+
+### 6.3 图片和文件访问
+
+- 成员头像和 members-only 文章封面首期使用 private bucket。
+- 对象路径按用户/文章归属组织；数据库只保存 object path。
+- 下载前由 Storage RLS 或受信任网关检查 active membership 和对应文章可见性，返回短时 signed URL。
+- 禁止把成员内容图片放入公开 bucket、公开 CDN 或永久可复用 URL。
+- 后续 public 文章要单独发布 public assets，并审查缓存、分享预览和搜索索引。
+
+### 6.4 个人资料与隐私
+
+- 成员目录仅返回产品批准的公开 profile 字段；认证手机号/邮箱留在 Auth provider，不直接暴露给成员目录或普通管理员。
+- 在试用前完成隐私告知、数据导出/注销说明、保留期限和安全事件联系流程；法律适用范围与例外由负责人/法律顾问核验。
+- 账号注销与外键行为见 ADR-P08；成员目录可见范围见 ADR-P09。
 
 ## 7. Supabase 与环境阻塞
 

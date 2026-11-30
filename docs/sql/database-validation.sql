@@ -41,7 +41,8 @@ WHERE (claimed_at IS NOT NULL AND revoked_at IS NOT NULL)
 SELECT m.user_id, m.invitation_id
 FROM public.community_memberships AS m
 LEFT JOIN public.invitations AS i ON i.id = m.invitation_id
-WHERE (m.join_method = 'invitation' AND (i.id IS NULL OR i.claimed_by <> m.user_id))
+WHERE (m.join_method = 'invitation'
+       AND (i.id IS NULL OR i.claimed_by IS DISTINCT FROM m.user_id))
    OR (m.join_method <> 'invitation' AND m.invitation_id IS NOT NULL);
 
 -- 6. Find invalid active permission states.
@@ -67,3 +68,23 @@ SELECT user_id, post_id, count(*)
 FROM public.favorites
 GROUP BY user_id, post_id
 HAVING count(*) > 1;
+
+
+-- 10. Confirm invitation audit events are protected by RLS and no client policy exists.
+SELECT c.relname AS table_name,
+       c.relrowsecurity AS rls_enabled,
+       EXISTS (
+         SELECT 1 FROM pg_policies AS p
+         WHERE p.schemaname = 'public'
+           AND p.tablename = c.relname
+       ) AS has_client_policy
+FROM pg_class AS c
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'invitation_events';
+
+-- 11. Confirm community_settings has its updated_at trigger.
+SELECT trigger_name, event_manipulation, action_timing
+FROM information_schema.triggers
+WHERE event_object_schema = 'public'
+  AND event_object_table = 'community_settings'
+  AND trigger_name = 'community_settings_set_updated_at';

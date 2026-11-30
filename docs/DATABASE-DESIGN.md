@@ -27,6 +27,7 @@ erDiagram
   AUTH_USERS ||--|| PROFILES : "1:1"
   AUTH_USERS ||--o| COMMUNITY_MEMBERSHIPS : "0..1"
   INVITATIONS ||--o| COMMUNITY_MEMBERSHIPS : "一次领取"
+  INVITATIONS ||--o{ INVITATION_EVENTS : "生命周期审计"
   AUTH_USERS ||--o{ MEMBER_PERMISSIONS : "能力"
   AUTH_USERS ||--o{ MEMBER_PERMISSION_EVENTS : "授权审计"
   AUTH_USERS ||--o{ MEMBERSHIP_EVENTS : "成员审计"
@@ -65,6 +66,7 @@ erDiagram
 | `profiles` | 社区展示资料 | 成员可读；用户仅更新自己的公开资料；由受信任流程创建 |
 | `community_settings` | 注册模式、默认可见性、公开开关 | 成员只读；仅受信任管理流程修改 |
 | `invitations` | 单次邀请凭证摘要、有效期、领取/撤销状态 | 不向浏览器直接暴露；受信任服务端操作 |
+| `invitation_events` | 创建/领取/撤销不可覆盖的审计历史 | 仅受信任服务端追加；浏览器无直接访问 |
 | `community_memberships` | 当前成员状态与加入来源 | 用户只读自己的成员状态；变更由受信任流程执行 |
 | `membership_events` | 加入、暂停、恢复、移除的审计历史 | 用户只读自己的事件；仅受信任流程写入 |
 | `member_permissions` | 当前有效能力集合 | 用户只读自己的能力；授予/撤销走受信任流程 |
@@ -181,11 +183,29 @@ erDiagram
 
 ### 4.9 `comments`
 
-字段：`id`、`post_id`、`author_id`、`parent_id`、`content`、`created_at`、`updated_at`、`deleted_at`。通过 `(parent_id, post_id)` 复合外键约束回复必须属于同一文章，再由触发器/服务端约束最大深度为一级。正式首期不允许跨文章回复或多级评论树。
+字段：`id`、`post_id`、`author_id`、`parent_id`、`content`、`created_at`、`updated_at`、`deleted_at`。通过 `(parent_id, post_id)` 复合外键约束回复必须属于同一文章，再由触发器/服务端约束最大深度为一级。正式首期不允许跨文章回复或多级评论树。 active author 可以读取自己的软删除评论并恢复；其他成员只读取未删除且关联文章可见的评论。作者身份和 post_id 不可修改。
 
 ### 4.10 `favorites`
 
-字段：`user_id`、`post_id`、`created_at`；复合主键 `(user_id, post_id)` 防止重复收藏。只允许对当前成员可见的已发布文章收藏；收藏关系只有本人可读取。管理权限不包含查看成员私有收藏。
+字段：`user_id`、`post_id`、`created_at`；复合主键 `(user_id, post_id)` 防止重复收藏。只允许对当前成员可见的已发布文章收藏；收藏关系只有本人可读取。管理权限不包含查看成员私有收藏。公开发布经批准开启后，active member 可以收藏公开文章，但仍需检查 `public_posts_enabled`。
+
+### 4.11 账号注销、匿名化与外键策略（P0 决策，尚未批准）
+
+当前参考 SQL 把 `profiles.id`、`community_memberships.user_id`、`posts.author_id`、`comments.author_id`、`favorites.user_id` 等直接关联到 `auth.users`，并大量采用 `ON DELETE RESTRICT`。因此 Auth 用户只要被这些数据引用，就不能物理删除；这不是可留到上线后再处理的纯运营参数，而是 schema 级阻塞。
+
+可选路径：
+
+- **A：保留 Auth tombstone。** 禁止物理删除 Auth 用户；注销时撤销会话、禁止再次登录、清除/匿名化应用资料，并保留 Auth 主体占位。优点是改动小；缺点是必须确认认证服务允许清除邮箱/手机号等标识，并且满足适用的数据删除/保留要求。
+- **B：业务主体独立于 Auth（推荐）。** `profiles.id` 使用独立 UUID；新增唯一且可空的 `auth_user_id REFERENCES auth.users(id) ON DELETE SET NULL`。成员、文章、评论、收藏和修订均引用稳定的 profile 主体，而非 Auth UUID。注销时撤销会话并删除 Auth identity，保留匿名化主体和必要内容归属。需要同步调整 RLS，把 `auth.uid()` 映射到当前 profile_id，不能只改 FK。
+- **C：级联清除内容。** 物理删除用户时删除/匿名化文章、评论、修订和互动。实现较简单但可能破坏社区讨论、历史记录与他人内容关联，必须明确连带影响。
+
+**建议：优先评估 B；由负责人结合目标后端能力、用户数据权利和适用法律审查后签署 ADR-P08。** 在签署前，不得将当前 RESTRICT FKs 转成 CASCADE/SET NULL，也不得开展生产 migration。需要法律顾问确认告知、注销、保留例外和删除时限；本设计不构成法律意见。
+
+### 4.12 成员移除、软删除和用户名历史
+
+- **成员暂停/移除（ADR-P07 待签）：** 推荐不自动删除或公开化历史内容；既有已发布文章继续对其他 active members 可见，保持原 visibility；草稿保持私有。被暂停/移除账号不能继续访问成员区。若需对社区隐藏内容，应经独立内容治理操作归档/下架，不能把 membership 状态当作文章删除开关。
+- **软删除：** active author 可以读取自己的已软删除文章和修订记录，以支持回收站/恢复；其他成员看不到。作者必须仍为 active member。现有 RLS 参考策略已按此修正。恢复应由作者显式操作并记录审计；永久清理时限待 ADR-T08。
+- **用户名：** 当前 lower(username) 唯一只防止同时重名，用户改名后旧名称会立即释放。需要单独决定历史占用/冷却期（ADR-P11）；建议至少保留改名前用户名的历史映射，并在冷却期内禁止他人冒用。
 
 ## 5. 关键 SQL 约束和索引
 
@@ -202,6 +222,10 @@ SQL 参考稿覆盖以下约束：
 - author/status/updated、published feed、comments post/time、favorites user/time 等查询与 RLS 索引。
 
 索引要依据实际查询和 `EXPLAIN ANALYZE` 调整，不能仅因“可能有用”无限增加。
+
+### 5.1 数据维护字段约定
+
+只有实际会更新的业务实体保留 `updated_at`：`community_settings`、`profiles`、`community_memberships`、`categories`、`posts`、`comments`，并由数据库触发器维护。邀请状态由 claimed/revoked 字段和 `invitation_events` 记录；权限由 granted/revoked 时间和 permission events 记录；membership events、permission events、invitation events、post_revisions 是追加历史；favorites/post_tags 是关联表。这些不应为“表结构统一”而增加无意义 `updated_at` 列。
 
 ## 6. 邀请领取与默认权限事务
 
@@ -334,3 +358,23 @@ RLS 仅控制行访问；SQL GRANT 控制角色能否触及对象。两者必须
 - [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 - [Supabase Securing the Data API](https://supabase.com/docs/guides/api/securing-the-api)
 - [Supabase Auth User Management](https://supabase.com/docs/guides/auth/managing-user-data)
+
+## 8.3 分类与标签写入路径
+
+当前 SQL 对 `categories` 和 `tags` 仅向 authenticated 授予 SELECT，是刻意的最小权限，不是漏掉可直接写表的客户端权限。首期分类/标签由受控 seed migration 初始化；作者只能选择现有分类/标签并维护 `post_tags` 关联。新增/改名/停用 taxonomy 必须经单独的 TAX-01 管理任务和受信任操作，不得为了让 UI 可用而向所有 authenticated 授予 INSERT/UPDATE/DELETE。是否增加 `manage_taxonomy` 独立能力，应在 TAX-01 设计时批准。
+
+## 8.4 受信任写入服务与事务边界
+
+邀请生成/撤销/领取、成员状态变更、权限授予/撤销、taxonomy 管理等跨表写操作必须经过受信任写入网关，不允许浏览器直写底表。若最终采用 Supabase，首选候选为 Edge Function 接受并验证用户 JWT，再调用受限数据库事务/RPC；RPC 必须自行检查 actor 的 `manage_members` 等能力，固定 `search_path`、schema-qualified 对象并限制 EXECUTE。任何使用 service-role/secret key 的流程只能运行在服务端密钥环境中，且必须显式验证发起者身份和权限；不能把“用了 service_role”当成权限校验。完整决策见 ADR-T12。
+
+## 8.5 速率限制和滥用防护
+
+首期试用前必须对 Auth OTP、邀请验证失败/领取、邀请创建、评论、收藏和资料更新设置分层速率限制：按 IP、已认证用户和管理者分别限次；邀请 token 高熵不替代限流。管理员未领取邀请应设置可配置上限，创建后必须可撤销；阈值由管理策略/实际服务商能力确定，不在设计稿编造固定数字。超限返回可重试错误，记录聚合审计但不记录明文 token、手机号或邮箱。具体限额属于 ADR/安全配置。
+
+## 8.6 图片与对象存储访问
+
+`avatar_url` 和 `cover_image_path` 应保存对象路径而非永久公开 URL。首期成员头像与 members-only 封面使用 private bucket；读取时由受信任服务端/Storage RLS 验证 active membership 和文章可见性，再发放短时 signed URL。禁止将成员文章封面放入 public bucket 或使用可长期复用的公开 URL。未来 public 内容需独立审查 public asset 发布/复制流程、缓存和搜索索引。最终供应商与 bucket policy 仍待 ADR-T13。
+
+## 8.7 成员资料与隐私
+
+成员目录默认仅向 active members 展示 active members 的公开资料字段（username/display_name/avatar/bio）；不从 Auth 表复制 phone/email，不向其他成员或普通管理员暴露认证凭据。账号注销、资料删除、数据导出、告知与同意、保留例外必须在 PILOT-01 前由负责人和适用法律顾问复核。当前 RLS SQL 将 profile directory 限定为 active-to-active；如果产品希望显示暂停/已移除成员，应新增决策并控制字段范围。

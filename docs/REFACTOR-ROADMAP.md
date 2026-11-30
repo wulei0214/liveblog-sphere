@@ -72,6 +72,10 @@
 - 禁止为云端切换直接清空本地演示数据；必须先完成备份、预览、导入和核对。
 - 禁止把未执行的测试、迁移或 POC 写成通过。
 
-## 6. 入口任务
+## 6. 复审补强门槛
+
+进入数据库 migration 前，必须签署 ADR-P07/P08/P09/P10 和 ADR-T12；进入试用前必须完成 ADR-T13/T14 的存储和限流配置。旧路线和 CHANGELOG 已另存至 `docs/archive/`，新路线只作为当前执行顺序，不替代历史实施记录。
+
+## 7. 入口任务
 
 开发工作从 [IMPLEMENTATION-BACKLOG.md](IMPLEMENTATION-BACKLOG.md) 的 `BASE-01` 开始。所有任务初始状态为 `NOT STARTED` 或 `BLOCKED`，文档提交本身不代表任何业务功能已经开发。

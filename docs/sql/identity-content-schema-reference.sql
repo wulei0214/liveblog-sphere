@@ -72,6 +72,20 @@ CREATE INDEX IF NOT EXISTS invitations_pending_expiry_idx
   ON public.invitations (expires_at)
   WHERE claimed_at IS NULL AND revoked_at IS NULL;
 
+-- Append-only invitation audit. subject_user_id is intentionally not an FK so
+-- historical attribution survives account anonymization/deletion.
+CREATE TABLE IF NOT EXISTS public.invitation_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invitation_id uuid NOT NULL REFERENCES public.invitations(id) ON DELETE RESTRICT,
+  event_type text NOT NULL CHECK (event_type IN ('created', 'claimed', 'revoked')),
+  actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  subject_user_id uuid,
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS invitation_events_invitation_created_idx
+  ON public.invitation_events (invitation_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.community_memberships (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active'
@@ -259,6 +273,9 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS community_settings_set_updated_at ON public.community_settings;
+CREATE TRIGGER community_settings_set_updated_at BEFORE UPDATE ON public.community_settings
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 DROP TRIGGER IF EXISTS profiles_set_updated_at ON public.profiles;
 CREATE TRIGGER profiles_set_updated_at BEFORE UPDATE ON public.profiles
 FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
@@ -363,6 +380,7 @@ REVOKE ALL ON FUNCTION public.prevent_comment_identity_change() FROM PUBLIC, ano
 ALTER TABLE public.community_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invitation_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.community_memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.membership_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.member_permissions ENABLE ROW LEVEL SECURITY;
@@ -415,13 +433,22 @@ USING (
   )
 );
 
+-- PROPOSED under ADR-P09: only active members can enumerate active-member display
+-- profiles. Owner approval is required before a production migration. Auth credentials
+-- (phone/email) are not stored in this table and are never part of this policy.
 CREATE POLICY profiles_member_read ON public.profiles
 FOR SELECT TO authenticated
 USING (
   id = (SELECT auth.uid())
-  OR EXISTS (
-    SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
+  OR (
+    EXISTS (
+      SELECT 1 FROM public.community_memberships AS viewer
+      WHERE viewer.user_id = (SELECT auth.uid()) AND viewer.status = 'active'
+    )
+    AND EXISTS (
+      SELECT 1 FROM public.community_memberships AS target
+      WHERE target.user_id = public.profiles.id AND target.status = 'active'
+    )
   )
 );
 CREATE POLICY profiles_self_update ON public.profiles
@@ -461,17 +488,24 @@ USING (
           WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 
+-- PROPOSED under ADR-P07: an active author can see their own drafts and soft-deleted
+-- posts (trash/recovery). Other active members can see only non-deleted, published
+-- posts. The author's later membership suspension/removal does not hide previously
+-- published community content; this content-retention decision requires owner approval.
 CREATE POLICY posts_member_read ON public.posts
 FOR SELECT TO authenticated
 USING (
-  deleted_at IS NULL
-  AND EXISTS (
+  EXISTS (
     SELECT 1 FROM public.community_memberships AS m
     WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND (
     author_id = (SELECT auth.uid())
-    OR (status = 'published' AND visibility IN ('members', 'public'))
+    OR (
+      deleted_at IS NULL
+      AND status = 'published'
+      AND visibility IN ('members', 'public')
+    )
   )
 );
 CREATE POLICY posts_author_insert ON public.posts
@@ -492,6 +526,9 @@ WITH CHECK (
       AND p.is_active = true
   )
 );
+-- Do not require deleted_at IS NULL in WITH CHECK: authors must be able to
+-- soft-delete and later restore their own post. The SELECT policy exposes deleted
+-- rows only to that active author, and non-authors never see them.
 CREATE POLICY posts_author_update ON public.posts
 FOR UPDATE TO authenticated
 USING (
@@ -528,10 +565,13 @@ USING (
   EXISTS (
     SELECT 1 FROM public.posts AS p
     WHERE p.id = post_id
-      AND p.deleted_at IS NULL
       AND (
         p.author_id = (SELECT auth.uid())
-        OR (p.status = 'published' AND p.visibility IN ('members', 'public'))
+        OR (
+          p.deleted_at IS NULL
+          AND p.status = 'published'
+          AND p.visibility IN ('members', 'public')
+        )
       )
   )
   AND EXISTS (
@@ -582,18 +622,25 @@ USING (
                 AND p.permission_code = 'publish_posts' AND p.is_active = true)
 );
 
+-- Active authors can see their own soft-deleted comments to support recovery.
+-- Other members see only non-deleted comments on visible, published posts.
 CREATE POLICY comments_visible_read ON public.comments
 FOR SELECT TO authenticated
 USING (
-  deleted_at IS NULL
-  AND EXISTS (
-    SELECT 1 FROM public.posts AS p
-    WHERE p.id = post_id AND p.deleted_at IS NULL
-      AND p.status = 'published' AND p.visibility IN ('members', 'public')
-  )
-  AND EXISTS (
+  EXISTS (
     SELECT 1 FROM public.community_memberships AS m
     WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
+  )
+  AND (
+    author_id = (SELECT auth.uid())
+    OR (
+      deleted_at IS NULL
+      AND EXISTS (
+        SELECT 1 FROM public.posts AS p
+        WHERE p.id = post_id AND p.deleted_at IS NULL
+          AND p.status = 'published' AND p.visibility IN ('members', 'public')
+      )
+    )
   )
 );
 CREATE POLICY comments_member_insert ON public.comments
@@ -604,13 +651,23 @@ WITH CHECK (
   AND EXISTS (
     SELECT 1 FROM public.posts AS p
     WHERE p.id = post_id AND p.deleted_at IS NULL
-      AND p.status = 'published' AND p.visibility = 'members'
+      AND p.status = 'published'
+      AND p.visibility IN ('members', 'public')
+      AND (
+        p.visibility = 'members'
+        OR EXISTS (
+          SELECT 1 FROM public.community_settings AS settings
+          WHERE settings.setting_id = 1 AND settings.public_posts_enabled = true
+        )
+      )
   )
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
     WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 );
+-- No deleted_at IS NULL predicate here: an active author can restore their own
+-- soft-deleted comment; the read policy above hides it from all other members.
 CREATE POLICY comments_author_update ON public.comments
 FOR UPDATE TO authenticated
 USING (
@@ -638,8 +695,17 @@ WITH CHECK (
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
               WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
   AND EXISTS (SELECT 1 FROM public.posts AS p
-              WHERE p.id = post_id AND p.status = 'published'
-                AND p.visibility = 'members' AND p.deleted_at IS NULL)
+              WHERE p.id = post_id
+                AND p.status = 'published'
+                AND p.visibility IN ('members', 'public')
+                AND p.deleted_at IS NULL
+                AND (
+                  p.visibility = 'members'
+                  OR EXISTS (
+                    SELECT 1 FROM public.community_settings AS settings
+                    WHERE settings.setting_id = 1 AND settings.public_posts_enabled = true
+                  )
+                ))
 );
 CREATE POLICY favorites_self_delete ON public.favorites
 FOR DELETE TO authenticated
@@ -652,6 +718,7 @@ REVOKE ALL ON TABLE
   public.community_settings,
   public.profiles,
   public.invitations,
+  public.invitation_events,
   public.community_memberships,
   public.membership_events,
   public.member_permissions,
@@ -671,6 +738,8 @@ GRANT SELECT ON TABLE public.community_memberships TO authenticated;
 GRANT SELECT ON TABLE public.membership_events TO authenticated;
 GRANT SELECT ON TABLE public.member_permissions TO authenticated;
 GRANT SELECT ON TABLE public.member_permission_events TO authenticated;
+-- Categories/tags are read-only to browser clients. Seed through reviewed migrations;
+-- dynamic taxonomy management requires a separate trusted TAX-01 operation.
 GRANT SELECT ON TABLE public.categories, public.tags TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.posts TO authenticated;
 GRANT SELECT, INSERT ON TABLE public.post_revisions TO authenticated;
@@ -699,7 +768,10 @@ COMMIT;
 --   INSERT/activate member_permissions(user_id,permission_code,is_active,grant_source,granted_by)
 --   VALUES (:auth_user_id,'publish_posts',true,'invite_default',:inviter_user_id)
 --   ON CONFLICT (user_id,permission_code) DO UPDATE ...;
+--   INSERT invitation_events(... 'claimed', actor_id, subject_user_id ...);
 --   INSERT membership_events(... 'joined' ...);
 --   INSERT member_permission_events(... 'granted','invite_default' ...);
 -- Commit. All writes and the conditional invitation claim must succeed together.
+-- Invitation creation/revocation likewise append 'created'/'revoked' events
+-- in the same transaction as the invitation row change.
 -- Do not expose a direct browser write path for these tables.

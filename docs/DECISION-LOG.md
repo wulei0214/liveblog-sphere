@@ -19,6 +19,11 @@
 | ADR-P04 | 作者直接发布 | 有 `publish_posts` 的成员可以直接发布自己的文章，不要求每篇先由编辑审批 | <badge>ACCEPTED · 2026-11-30</badge> |
 | ADR-P05 | 收藏 | 收藏是独立于点赞的私人关系；首期保留收藏、不开发点赞 | <badge>ACCEPTED · 2026-11-30</badge> |
 | ADR-P06 | Live 范围 | Live 指 L1 近实时刷新；不做 SSE/WebSocket 或事件直播流 | <badge>ACCEPTED · 前序确认</badge> |
+| ADR-P07 | 成员暂停/移除后的历史内容 | 建议保留既有已发布文章对其他 active members 可见，保持原 visibility；移除成员失去成员区访问；内容下架走独立治理流程 | <badge>PROPOSED</badge> |
+| ADR-P08 | 账号注销与 Auth 删除 | 现有 RESTRICT FK 阻止物理删除 Auth 用户；建议业务 profile 独立于 Auth identity，以匿名化 tombstone 保留必要内容归属；需负责人/法律审查 | <badge>PROPOSED · P0 schema gate</badge> |
+| ADR-P09 | 成员目录可见性 | 建议仅 active members 查看 active members 的公开资料字段；认证手机号/邮箱不进入 profile、不向普通管理者暴露 | <badge>PROPOSED</badge> |
+| ADR-P10 | 邀请绑定与投递 | 建议邀请绑定受邀人的已验证邮箱/手机号；若使用不绑定的 bearer link，必须警示转发风险并采用安全链接投递。依赖 ADR-T03 登录方式 | <badge>PROPOSED</badge> |
+| ADR-P11 | 用户名改名与重用 | 建议保留旧用户名历史映射并设冷却期，防止熟人社区中的身份冒充；冷却期限待确认 | <badge>PROPOSED</badge> |
 
 ## 2. 身份、权限和数据约束
 
@@ -45,6 +50,9 @@
 | ADR-T09 | 修订保留 | 最近 20 个有效版本是建议值，不是已批准的强制保留数量 | PROPOSED |
 | ADR-T10 | 图片存储 | Supabase Storage 或其他对象存储未定；区域与访问策略需 POC | PROPOSED |
 | ADR-T11 | 中文全文搜索 | 先进行小数据集检索 POC，再决定 PostgreSQL 扩展或外部搜索 | PROPOSED |
+| ADR-T12 | 受信任写入网关 | 推荐用服务端受信任网关承接邀请/成员/权限/设置等跨表事务；若采用 Supabase，候选为 Edge Functions + 受限事务 RPC；必须验证 actor capability，secret 不进浏览器 | PROPOSED · P0 architecture gate |
+| ADR-T13 | 图片存储访问模型 | 首期成员资源使用 private bucket + RLS/短时 signed URL；public asset 单独审查；存储供应商仍待 POC | PROPOSED |
+| ADR-T14 | 速率限制与滥用防护 | 邀请领取、OTP、评论、收藏、资料更新和邀请生成设置 IP/user/admin 维度限流；具体阈值按 POC 和风险确认 | PROPOSED · P0 before pilot |
 
 ## 4. 数据库设计决策
 
@@ -67,3 +75,16 @@
 - 已确认决策如需修改，必须新增修订记录，写明原因、影响的需求、数据兼容和迁移要求。
 - 开发人员不得把 `PROPOSED` 当作批准，不得自行决定 Supabase ref、认证方式、公开内容策略或用户数据清理策略。
 - 影响身份、权限、可见范围、邀请凭证或数据库迁移的决定，必须在对应开发任务启动前批准。
+
+## 3.1 合并前必须由负责人签署的产品/数据决策
+
+以下内容会改变 RLS、外键、数据保留或邀请流程，不应由开发人员自行选择：
+
+1. **ADR-P08 账号注销与外键策略：** 选择 Auth tombstone、业务主体独立于 Auth，或级联清除内容。建议 B（profile 独立主体），但须完成隐私/法律审查；在此之前禁止生产 migration。
+2. **ADR-P07 被移除成员的内容：** 是否保留已发布内容对 active members 可见。建议保留已发布文章，草稿仍私有；下架走内容治理流程。
+3. **ADR-P09 成员目录：** 是否只展示 active members 的 profile。建议 active-to-active，且不展示手机号/邮箱。
+4. **ADR-P10 邀请绑定：** 是否绑定受邀人身份（邮箱/手机号）及具体投递渠道。建议绑定；需要先签署 ADR-T03 登录方式。
+5. **ADR-T12 受信任写入网关：** 选择 Edge Function/其他 backend 的最终实现；在此之前邀请、权限和成员变更不得让浏览器直写底表。
+6. **ADR-T14 限流：** 试用前批准每类操作的配置阈值和告警责任人。
+
+SQL 中 profile directory 和 soft-delete 作者读取已采用最小暴露的参考策略；若上述 ADR 选择不同方案，须在 migration 前同步修改。

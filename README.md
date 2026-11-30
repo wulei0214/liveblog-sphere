@@ -34,6 +34,9 @@ LiveBlog Sphere 正在从本地演示型博客演进为**熟人邀请制的内�
 | [后续开发任务清单](docs/IMPLEMENTATION-BACKLOG.md) | 后续开发顺序、依赖、验收和阻塞事项 |
 | [重构实施路线图](docs/REFACTOR-ROADMAP.md) | 分阶段实施边界 |
 | [版本变更记录](docs/CHANGELOG.md) | 文档和工程变更记录 |
+| [安全威胁模型](docs/SECURITY-THREAT-MODEL.md) | 资产、攻击者、信任边界、威胁场景和必须通过的安全验证 |
+| [历史路线图归档](docs/archive/REFACTOR-ROADMAP-v1.0-2026-10-30.md) | 旧版实施路线与已完成任务记录（仅作历史查阅） |
+| [历史变更记录归档](docs/archive/CHANGELOG-pre-2026-11-30.md) | PR #5 基线重写前的历史变更记录 |
 | [本地演示登录说明](docs/LOCAL-DEMO-GUIDE.md) | 仅用于本地开发体验 |
 
 ## 开发与验证
