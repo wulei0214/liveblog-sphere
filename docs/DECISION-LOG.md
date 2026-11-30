@@ -33,7 +33,7 @@
 1. `profiles.id` 是永久稳定的业务主体 ID，不等于 Auth UUID，也不随认证提供方变化。
 2. `profiles.auth_user_id` 是当前认证身份映射，可空；每个 Auth 用户最多绑定一个 profile，一个 profile 同一时刻最多绑定一个 Auth 用户。
 3. `profiles.directory_visible` 是内部目录可见投影，必须与 `community_memberships.status='active'` 在同一受信任事务中同步；不向客户端授予读取或更新权限。
-3. `community_memberships.user_id`、`member_permissions.user_id`、内容作者字段和审计主体字段全部引用 `profiles(id)`，不直接引用 `auth.users(id)`。
+4. `community_memberships.user_id`、`member_permissions.user_id`、内容作者字段和审计主体字段全部引用 `profiles(id)`，不直接引用 `auth.users(id)`。
 5. `current_profile_id()` 是唯一的 Auth→业务身份转换入口；函数只依据当前 JWT 的 `auth.uid()` 查找自己的映射，不接受 user/profile 参数。
 6. `publish_posts` 不作为用户角色字段，不写入可由用户编辑的 user metadata。
 7. 首期邀请领取成功后，必须在同一受信任事务中完成 invitation claim、profile 绑定/创建、membership 激活、`directory_visible=true`、默认授予 `publish_posts` 和事件审计。
