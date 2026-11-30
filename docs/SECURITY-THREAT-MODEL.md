@@ -78,6 +78,15 @@
 
 按每张表逐项验证 SELECT、INSERT、UPDATE、DELETE、RPC 和 Storage 操作。至少覆盖 IDOR、伪造 author_id、伪造 user_id、越权枚举、directory_visible 状态投影、跨文章评论回复、软删除恢复、并发领取、Auth identity 删除/重绑和权限撤销后的旧会话。
 
+针对 ADR-P07，必须单独执行以下写策略拒绝测试：
+- suspended member E、removed member F 均不得 INSERT `post_revisions`；
+- suspended member E、removed member F 均不得 INSERT `post_tags`；
+- suspended member E、removed member F 均不得 DELETE `post_tags`；
+- E 恢复为 active 后，只有其仍持有 `publish_posts` 且目标文章属于本人时，上述操作才可按策略成功；F 不得因旧会话继续访问。
+- 收藏删除按本期统一成员区边界执行：suspended/removed 用户不能通过 `favorites_self_delete` 执行成员区写操作。
+
+针对 ADR-P09 的列级权限交互，必须在真实 PostgreSQL 测试中证明：authenticated 不能直接 SELECT/UPDATE `profiles.directory_visible`，但查询获准公开资料列时，引用该内部列的 `profiles_member_read` RLS 策略仍能正常评估。若运行时权限模型不允许该组合，必须调整投影/RLS 设计，不得直接向客户端开放内部列。
+
 ## 6. 试用前安全门槛
 
 - 已确认的 ADR-P07/P08/P09/P10 与 ADR-T12 已落实到参考设计；ADR-T03/T08/T13/T14 等未决依赖在上线前完成。
