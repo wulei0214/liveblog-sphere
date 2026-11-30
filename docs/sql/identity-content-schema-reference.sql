@@ -58,19 +58,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS profiles_username_lower_uidx
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_auth_user_id_uidx
   ON public.profiles (auth_user_id) WHERE auth_user_id IS NOT NULL;
 
--- Sole SECURITY DEFINER identity bridge for RLS. No caller-supplied ID is accepted.
+-- The sole SECURITY DEFINER identity bridge used by RLS. It has no arguments,
+-- derives the caller only from auth.uid(), and cannot return another profile.
 CREATE OR REPLACE FUNCTION public.current_profile_id()
 RETURNS uuid
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $current_profile$
   SELECT p.id
   FROM public.profiles AS p
-  WHERE p.auth_user_id = (SELECT public.current_profile_id())
+  WHERE p.auth_user_id = (SELECT auth.uid())
   LIMIT 1
-$;
+$current_profile$;
 REVOKE ALL ON FUNCTION public.current_profile_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.current_profile_id() TO authenticated;
 
@@ -81,7 +82,7 @@ CREATE TABLE IF NOT EXISTS public.invitations (
   binding_mode text NOT NULL DEFAULT 'verified_primary_contact'
     CHECK (binding_mode IN ('verified_primary_contact', 'unbound')),
   bound_contact_type text CHECK (bound_contact_type IN ('email', 'phone')),
-  -- HMAC-SHA-256 of normalized verified contact; pepper remains server-side.
+  -- HMAC-SHA-256(normalized verified contact, server-side pepper); no raw contact.
   bound_contact_hash text,
   expires_at timestamptz NOT NULL,
   claimed_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
@@ -95,7 +96,7 @@ CREATE TABLE IF NOT EXISTS public.invitations (
   CONSTRAINT invitations_claim_pair CHECK ((claimed_by IS NULL) = (claimed_at IS NULL)),
   CONSTRAINT invitations_contact_binding CHECK (
     (binding_mode = 'verified_primary_contact' AND bound_contact_type IS NOT NULL
-      AND bound_contact_hash ~ '^[0-9a-f]{64}
+      AND bound_contact_hash IS NOT NULL AND bound_contact_hash ~ '^[0-9a-f]{64}
   CONSTRAINT invitations_revoke_pair CHECK ((revoked_by IS NULL) = (revoked_at IS NULL)),
   CONSTRAINT invitations_claim_before_revoke CHECK (claimed_at IS NULL OR revoked_at IS NULL)
 );
@@ -105,14 +106,13 @@ CREATE INDEX IF NOT EXISTS invitations_pending_expiry_idx
   ON public.invitations (expires_at)
   WHERE claimed_at IS NULL AND revoked_at IS NULL;
 
--- Append-only invitation audit. subject_user_id is intentionally not an FK so
--- historical attribution survives account anonymization/deletion.
+-- Append-only invitation audit. Both actor and subject point to stable tombstone profiles.
 CREATE TABLE IF NOT EXISTS public.invitation_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   invitation_id uuid NOT NULL REFERENCES public.invitations(id) ON DELETE RESTRICT,
   event_type text NOT NULL CHECK (event_type IN ('created', 'claimed', 'revoked')),
   actor_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
-  subject_user_id uuid,
+  subject_user_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   reason text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -136,11 +136,10 @@ CREATE TABLE IF NOT EXISTS public.community_memberships (
 CREATE INDEX IF NOT EXISTS memberships_status_joined_idx
   ON public.community_memberships (status, joined_at DESC);
 
--- This event table intentionally stores user_id as an identifier rather than a cascading FK,
--- so membership audit history is not silently removed by an Auth-user cleanup.
+-- Audit subjects and actors reference stable profiles; tombstone profiles are retained.
 CREATE TABLE IF NOT EXISTS public.membership_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   event_type text NOT NULL CHECK (event_type IN ('joined', 'suspended', 'reactivated', 'removed')),
   actor_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   source text NOT NULL CHECK (source IN ('invitation', 'admin_action', 'self_registration', 'system')),
@@ -173,7 +172,7 @@ CREATE INDEX IF NOT EXISTS member_permissions_active_lookup_idx
 
 CREATE TABLE IF NOT EXISTS public.member_permission_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   permission_code text NOT NULL CHECK (permission_code IN ('publish_posts', 'manage_members')),
   action text NOT NULL CHECK (action IN ('granted', 'revoked')),
   grant_source text NOT NULL CHECK (grant_source IN ('invite_default', 'admin_grant', 'qualification', 'owner_setup', 'system')),
@@ -490,7 +489,7 @@ USING (
     )
   )
 );
--- Self-update is independent of membership status; column grants restrict writable fields.
+-- Suspended members may update only their own display fields; column grants enforce this.
 CREATE POLICY profiles_self_update ON public.profiles
 FOR UPDATE TO authenticated
 USING (id = (SELECT public.current_profile_id()))
@@ -761,7 +760,7 @@ REVOKE ALL ON TABLE
 FROM PUBLIC, anon, authenticated;
 
 GRANT SELECT ON TABLE public.community_settings TO authenticated;
--- Expose only approved display columns; never expose auth_user_id/anonymization fields.
+-- Expose only the approved display columns; never expose auth_user_id/anonymization fields.
 GRANT SELECT (id, username, display_name, avatar_url, bio, created_at)
   ON TABLE public.profiles TO authenticated;
 GRANT UPDATE (display_name, avatar_url, bio)
@@ -1175,14 +1174,14 @@ DROP POLICY IF EXISTS favorites_self_delete ON public.favorites;
 -- the current user's own membership row; subqueries in other policies use the same row.
 CREATE POLICY memberships_self_read ON public.community_memberships
 FOR SELECT TO authenticated
-USING (user_id = (SELECT public.current_profile_id()));
+USING (user_id = (SELECT auth.uid()));
 
 CREATE POLICY community_settings_member_read ON public.community_settings
 FOR SELECT TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 );
 
@@ -1192,11 +1191,11 @@ USING (
 CREATE POLICY profiles_member_read ON public.profiles
 FOR SELECT TO authenticated
 USING (
-  id = (SELECT public.current_profile_id())
+  id = (SELECT auth.uid())
   OR (
     EXISTS (
       SELECT 1 FROM public.community_memberships AS viewer
-      WHERE viewer.user_id = (SELECT public.current_profile_id()) AND viewer.status = 'active'
+      WHERE viewer.user_id = (SELECT auth.uid()) AND viewer.status = 'active'
     )
     AND EXISTS (
       SELECT 1 FROM public.community_memberships AS target
@@ -1207,38 +1206,38 @@ USING (
 CREATE POLICY profiles_self_update ON public.profiles
 FOR UPDATE TO authenticated
 USING (
-  id = (SELECT public.current_profile_id())
+  id = (SELECT auth.uid())
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 )
 WITH CHECK (
-  id = (SELECT public.current_profile_id())
+  id = (SELECT auth.uid())
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 );
 
 CREATE POLICY membership_events_self_read ON public.membership_events
-FOR SELECT TO authenticated USING (user_id = (SELECT public.current_profile_id()));
+FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 CREATE POLICY member_permissions_self_read ON public.member_permissions
-FOR SELECT TO authenticated USING (user_id = (SELECT public.current_profile_id()));
+FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 CREATE POLICY member_permission_events_self_read ON public.member_permission_events
-FOR SELECT TO authenticated USING (user_id = (SELECT public.current_profile_id()));
+FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 
 CREATE POLICY categories_member_read ON public.categories
 FOR SELECT TO authenticated
 USING (
   EXISTS (SELECT 1 FROM public.community_memberships AS m
-          WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+          WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 CREATE POLICY tags_member_read ON public.tags
 FOR SELECT TO authenticated
 USING (
   EXISTS (SELECT 1 FROM public.community_memberships AS m
-          WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+          WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 
 -- PROPOSED under ADR-P07: an active author can see their own drafts and soft-deleted
@@ -1250,10 +1249,10 @@ FOR SELECT TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND (
-    author_id = (SELECT public.current_profile_id())
+    author_id = (SELECT auth.uid())
     OR (
       deleted_at IS NULL
       AND status = 'published'
@@ -1264,17 +1263,17 @@ USING (
 CREATE POLICY posts_author_insert ON public.posts
 FOR INSERT TO authenticated
 WITH CHECK (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND visibility = 'members'
   AND status IN ('draft', 'published')
   AND deleted_at IS NULL
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND EXISTS (
     SELECT 1 FROM public.member_permissions AS p
-    WHERE p.user_id = (SELECT public.current_profile_id())
+    WHERE p.user_id = (SELECT auth.uid())
       AND p.permission_code = 'publish_posts'
       AND p.is_active = true
   )
@@ -1285,28 +1284,28 @@ WITH CHECK (
 CREATE POLICY posts_author_update ON public.posts
 FOR UPDATE TO authenticated
 USING (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND EXISTS (
     SELECT 1 FROM public.member_permissions AS p
-    WHERE p.user_id = (SELECT public.current_profile_id())
+    WHERE p.user_id = (SELECT auth.uid())
       AND p.permission_code = 'publish_posts'
       AND p.is_active = true
   )
 )
 WITH CHECK (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND visibility = 'members'
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND EXISTS (
     SELECT 1 FROM public.member_permissions AS p
-    WHERE p.user_id = (SELECT public.current_profile_id())
+    WHERE p.user_id = (SELECT auth.uid())
       AND p.permission_code = 'publish_posts'
       AND p.is_active = true
   )
@@ -1319,7 +1318,7 @@ USING (
     SELECT 1 FROM public.posts AS p
     WHERE p.id = post_id
       AND (
-        p.author_id = (SELECT public.current_profile_id())
+        p.author_id = (SELECT auth.uid())
         OR (
           p.deleted_at IS NULL
           AND p.status = 'published'
@@ -1329,20 +1328,20 @@ USING (
   )
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 );
 CREATE POLICY post_revisions_author_insert ON public.post_revisions
 FOR INSERT TO authenticated
 WITH CHECK (
-  changed_by = (SELECT public.current_profile_id())
+  changed_by = (SELECT auth.uid())
   AND EXISTS (
     SELECT 1 FROM public.posts AS p
-    WHERE p.id = post_id AND p.author_id = (SELECT public.current_profile_id()) AND p.deleted_at IS NULL
+    WHERE p.id = post_id AND p.author_id = (SELECT auth.uid()) AND p.deleted_at IS NULL
   )
   AND EXISTS (
     SELECT 1 FROM public.member_permissions AS p
-    WHERE p.user_id = (SELECT public.current_profile_id())
+    WHERE p.user_id = (SELECT auth.uid())
       AND p.permission_code = 'publish_posts' AND p.is_active = true
   )
 );
@@ -1352,26 +1351,26 @@ FOR SELECT TO authenticated
 USING (
   EXISTS (SELECT 1 FROM public.posts AS p
           WHERE p.id = post_id AND p.deleted_at IS NULL
-            AND (p.author_id = (SELECT public.current_profile_id()) OR p.status = 'published'))
+            AND (p.author_id = (SELECT auth.uid()) OR p.status = 'published'))
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
-              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+              WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 CREATE POLICY post_tags_author_insert ON public.post_tags
 FOR INSERT TO authenticated
 WITH CHECK (
   EXISTS (SELECT 1 FROM public.posts AS p
-          WHERE p.id = post_id AND p.author_id = (SELECT public.current_profile_id()) AND p.deleted_at IS NULL)
+          WHERE p.id = post_id AND p.author_id = (SELECT auth.uid()) AND p.deleted_at IS NULL)
   AND EXISTS (SELECT 1 FROM public.member_permissions AS p
-              WHERE p.user_id = (SELECT public.current_profile_id())
+              WHERE p.user_id = (SELECT auth.uid())
                 AND p.permission_code = 'publish_posts' AND p.is_active = true)
 );
 CREATE POLICY post_tags_author_delete ON public.post_tags
 FOR DELETE TO authenticated
 USING (
   EXISTS (SELECT 1 FROM public.posts AS p
-          WHERE p.id = post_id AND p.author_id = (SELECT public.current_profile_id()))
+          WHERE p.id = post_id AND p.author_id = (SELECT auth.uid()))
   AND EXISTS (SELECT 1 FROM public.member_permissions AS p
-              WHERE p.user_id = (SELECT public.current_profile_id())
+              WHERE p.user_id = (SELECT auth.uid())
                 AND p.permission_code = 'publish_posts' AND p.is_active = true)
 );
 
@@ -1382,10 +1381,10 @@ FOR SELECT TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
   AND (
-    author_id = (SELECT public.current_profile_id())
+    author_id = (SELECT auth.uid())
     OR (
       deleted_at IS NULL
       AND EXISTS (
@@ -1399,7 +1398,7 @@ USING (
 CREATE POLICY comments_member_insert ON public.comments
 FOR INSERT TO authenticated
 WITH CHECK (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND deleted_at IS NULL
   AND EXISTS (
     SELECT 1 FROM public.posts AS p
@@ -1416,7 +1415,7 @@ WITH CHECK (
   )
   AND EXISTS (
     SELECT 1 FROM public.community_memberships AS m
-    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+    WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active'
   )
 );
 -- No deleted_at IS NULL predicate here: an active author can restore their own
@@ -1424,29 +1423,29 @@ WITH CHECK (
 CREATE POLICY comments_author_update ON public.comments
 FOR UPDATE TO authenticated
 USING (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
-              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+              WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 )
 WITH CHECK (
-  author_id = (SELECT public.current_profile_id())
+  author_id = (SELECT auth.uid())
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
-              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+              WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 
 CREATE POLICY favorites_self_read ON public.favorites
 FOR SELECT TO authenticated
 USING (
-  user_id = (SELECT public.current_profile_id())
+  user_id = (SELECT auth.uid())
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
-              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+              WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
 );
 CREATE POLICY favorites_self_insert ON public.favorites
 FOR INSERT TO authenticated
 WITH CHECK (
-  user_id = (SELECT public.current_profile_id())
+  user_id = (SELECT auth.uid())
   AND EXISTS (SELECT 1 FROM public.community_memberships AS m
-              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+              WHERE m.user_id = (SELECT auth.uid()) AND m.status = 'active')
   AND EXISTS (SELECT 1 FROM public.posts AS p
               WHERE p.id = post_id
                 AND p.status = 'published'
@@ -1462,7 +1461,7 @@ WITH CHECK (
 );
 CREATE POLICY favorites_self_delete ON public.favorites
 FOR DELETE TO authenticated
-USING (user_id = (SELECT public.current_profile_id()));
+USING (user_id = (SELECT auth.uid()));
 
 -- -----------------------------------------------------------------------------
 -- 6. Least-privilege grants. No grants are made to anon.
