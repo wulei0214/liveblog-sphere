@@ -519,10 +519,9 @@ USING (
           WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
 );
 
--- PROPOSED under ADR-P07: an active author can see their own drafts and soft-deleted
--- posts (trash/recovery). Other active members can see only non-deleted, published
--- posts. The author's later membership suspension/removal does not hide previously
--- published community content; this content-retention decision requires owner approval.
+-- ADR-P07 ACCEPTED: an active author can see their own drafts and soft-deleted posts.
+-- Other active members can see non-deleted published posts even when the author is
+-- suspended/removed. The author's own member-area access requires active membership.
 CREATE POLICY posts_member_read ON public.posts
 FOR SELECT TO authenticated
 USING (
