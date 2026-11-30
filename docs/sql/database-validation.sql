@@ -143,6 +143,13 @@ WHERE event_object_schema = 'public'
   AND event_object_table = 'community_settings'
   AND trigger_name = 'community_settings_set_updated_at';
 
--- 15. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
+-- 15. Verify the internal directory projection matches current membership status.
+-- Expected: zero rows. Trusted membership transactions must update both records atomically.
+SELECT p.id, p.directory_visible, m.status
+FROM public.profiles AS p
+LEFT JOIN public.community_memberships AS m ON m.user_id = p.id
+WHERE p.directory_visible IS DISTINCT FROM (m.status = 'active');
+
+-- 16. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
 -- active reader, publisher, manager-only, suspended, removed and tombstone/rebound identity.
 -- Assert positive AND negative outcomes for every table, RPC and Storage operation.
