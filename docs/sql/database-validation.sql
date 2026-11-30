@@ -1,90 +1,148 @@
 -- LiveBlog Sphere schema inspection / validation queries
--- Read-only examples for an isolated test database after migrations have been implemented.
+-- Read-only checks for an isolated database after reviewed migrations have been applied.
 -- This file is not a migration and does not create test users or change data.
 
--- 1. Verify all planned public business tables have RLS enabled.
-SELECT n.nspname AS schema_name,
-       c.relname AS table_name,
-       c.relrowsecurity AS rls_enabled,
-       c.relforcerowsecurity AS rls_forced
+-- 1. Verify RLS status for public business tables.
+SELECT n.nspname AS schema_name, c.relname AS table_name,
+       c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
 FROM pg_class AS c
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public'
-  AND c.relkind = 'r'
+WHERE n.nspname = 'public' AND c.relkind = 'r'
 ORDER BY c.relname;
 
--- 2. Inspect grants on public business tables.
+-- 2. Inspect table and column grants. profiles must expose only approved display columns.
 SELECT grantee, table_name, privilege_type
 FROM information_schema.role_table_grants
 WHERE table_schema = 'public'
-  AND table_name IN (
-    'community_settings','profiles','invitations','community_memberships',
-    'membership_events','member_permissions','member_permission_events',
-    'categories','tags','posts','post_revisions','post_tags','comments','favorites'
-  )
 ORDER BY table_name, grantee, privilege_type;
 
--- 3. Inspect RLS policy definitions.
+SELECT grantee, table_name, column_name, privilege_type
+FROM information_schema.column_privileges
+WHERE table_schema = 'public' AND table_name = 'profiles'
+ORDER BY grantee, column_name, privilege_type;
+
+-- 3. Inspect RLS policies. Business predicates must use current_profile_id(), not auth.uid().
 SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
 FROM pg_policies
 WHERE schemaname = 'public'
 ORDER BY tablename, policyname;
 
--- 4. Invitation integrity: no invitation can be both claimed and revoked.
-SELECT id
+-- 4. Identity topology: profiles.auth_user_id must be the only FK to auth.users.
+SELECT conrelid::regclass AS referencing_table,
+       a.attname AS referencing_column,
+       confrelid::regclass AS referenced_table,
+       af.attname AS referenced_column,
+       pg_get_constraintdef(c.oid) AS fk_definition
+FROM pg_constraint AS c
+JOIN pg_attribute AS a
+  ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+JOIN pg_attribute AS af
+  ON af.attrelid = c.confrelid AND af.attnum = c.confkey[1]
+WHERE c.contype = 'f' AND c.confrelid = 'auth.users'::regclass;
+
+-- Expected: exactly public.profiles.auth_user_id -> auth.users.id ON DELETE SET NULL.
+-- Any other business/audit FK to auth.users is a schema regression.
+
+-- 5. Verify partial uniqueness for currently linked Auth identities.
+SELECT indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public' AND tablename = 'profiles'
+  AND indexname = 'profiles_auth_user_id_uidx';
+
+-- 6. Verify current_profile_id() security attributes and role execution.
+SELECT p.oid::regprocedure AS function_name,
+       p.prosecdef AS security_definer,
+       p.proconfig AS function_settings,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute,
+       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute
+FROM pg_proc AS p
+JOIN pg_namespace AS n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public' AND p.proname = 'current_profile_id';
+
+-- Expected: SECURITY DEFINER=true; search_path=""; authenticated=true; anon=false.
+-- Inspect PUBLIC ACL explicitly and run Supabase Advisors in the target isolated project.
+
+-- 7. profiles must not contain raw email/phone columns.
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'profiles'
+  AND lower(column_name) IN ('email', 'phone', 'phone_number', 'mobile');
+
+-- Expected: zero rows. Auth credentials remain in the Auth provider.
+
+-- 8. Invitation integrity and verified-contact binding.
+SELECT id, binding_mode, bound_contact_type
 FROM public.invitations
 WHERE (claimed_at IS NOT NULL AND revoked_at IS NOT NULL)
    OR ((claimed_by IS NULL) <> (claimed_at IS NULL))
-   OR ((revoked_by IS NULL) <> (revoked_at IS NULL));
+   OR ((revoked_by IS NULL) <> (revoked_at IS NULL))
+   OR (binding_mode = 'verified_primary_contact'
+       AND (bound_contact_type IS NULL OR bound_contact_hash IS NULL
+            OR bound_contact_hash !~ '^[0-9a-f]{64}$'))
+   OR (binding_mode = 'unbound'
+       AND (bound_contact_type IS NOT NULL OR bound_contact_hash IS NOT NULL));
 
--- 5. Membership/invitation integrity: invitation memberships must reference a claimed invite.
-SELECT m.user_id, m.invitation_id
+-- Phase-1 rule: no unbound invitations may exist.
+SELECT id FROM public.invitations WHERE binding_mode <> 'verified_primary_contact';
+
+-- 9. Membership/invitation integrity. Both claimed_by and membership.user_id are profile IDs.
+SELECT m.user_id, m.invitation_id, i.claimed_by
 FROM public.community_memberships AS m
 LEFT JOIN public.invitations AS i ON i.id = m.invitation_id
 WHERE (m.join_method = 'invitation'
        AND (i.id IS NULL OR i.claimed_by IS DISTINCT FROM m.user_id))
    OR (m.join_method <> 'invitation' AND m.invitation_id IS NOT NULL);
 
--- 6. Find invalid active permission states.
+-- 10. Permission integrity.
 SELECT id, user_id, permission_code
 FROM public.member_permissions
 WHERE (is_active AND revoked_at IS NOT NULL)
    OR (NOT is_active AND revoked_at IS NULL);
 
--- 7. Find posts violating the default private-membership model.
+-- 11. Content integrity and retained historical authorship.
 SELECT id, author_id, status, visibility, published_at
 FROM public.posts
 WHERE visibility NOT IN ('members', 'public')
    OR (status = 'published' AND published_at IS NULL);
 
--- 8. Confirm no comment replies point to another reply (one-level maximum).
-SELECT child.id, child.parent_id, parent.parent_id AS grandparent_id
-FROM public.comments AS child
-JOIN public.comments AS parent ON parent.id = child.parent_id
-WHERE parent.parent_id IS NOT NULL;
+-- Published posts of suspended/removed authors remain available to other active members.
+SELECT p.id, p.author_id, m.status AS author_membership_status
+FROM public.posts AS p
+LEFT JOIN public.community_memberships AS m ON m.user_id = p.author_id
+WHERE p.status = 'published' AND p.deleted_at IS NULL
+  AND (m.user_id IS NULL OR m.status <> 'active');
 
--- 9. Confirm favorites are unique (the primary key should already guarantee it).
-SELECT user_id, post_id, count(*)
-FROM public.favorites
-GROUP BY user_id, post_id
-HAVING count(*) > 1;
+-- 12. Audit subject/actor FKs must point to profiles, not Auth identities.
+SELECT c.conrelid::regclass AS table_name, a.attname AS column_name,
+       c.confrelid::regclass AS referenced_table,
+       pg_get_constraintdef(c.oid) AS fk_definition
+FROM pg_constraint AS c
+JOIN pg_attribute AS a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+WHERE c.contype = 'f'
+  AND c.conrelid IN (
+    'public.membership_events'::regclass,
+    'public.member_permission_events'::regclass,
+    'public.invitation_events'::regclass
+  )
+ORDER BY table_name, column_name;
 
-
--- 10. Confirm invitation audit events are protected by RLS and no client policy exists.
-SELECT c.relname AS table_name,
-       c.relrowsecurity AS rls_enabled,
+-- 13. Invitation audit must have RLS enabled and no client-facing policy.
+SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled,
        EXISTS (
          SELECT 1 FROM pg_policies AS p
-         WHERE p.schemaname = 'public'
-           AND p.tablename = c.relname
+         WHERE p.schemaname = 'public' AND p.tablename = c.relname
        ) AS has_client_policy
 FROM pg_class AS c
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relname = 'invitation_events';
 
--- 11. Confirm community_settings has its updated_at trigger.
+-- 14. Verify community_settings updated_at trigger.
 SELECT trigger_name, event_manipulation, action_timing
 FROM information_schema.triggers
 WHERE event_object_schema = 'public'
   AND event_object_table = 'community_settings'
   AND trigger_name = 'community_settings_set_updated_at';
+
+-- 15. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
+-- active reader, publisher, manager-only, suspended, removed and tombstone/rebound identity.
+-- Assert positive AND negative outcomes for every table, RPC and Storage operation.
