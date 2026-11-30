@@ -1,73 +1,134 @@
 # LiveBlog Sphere 技术架构说明
 
-> 当前状态：本地演示版（v0.3.0）；目标云端架构尚未完成接入。
+- 文档版本：2.0.0
+- 更新日期：2026-11-30
+- 产品方向：熟人邀请制内容社区
+- 当前实现状态：本地演示版；云端认证、业务数据和 RLS 尚未完成
 
-## 1. 技术栈
+## 1. 架构现状（以 main 代码为准）
 
-| 层 | 技术 | 用途 |
+| 层 | 当前实现 | 说明 |
 |---|---|---|
-| UI | React 18 + TypeScript | 页面与组件 |
-| 构建 | Vite | 开发服务器、打包 |
-| 路由 | React Router | 页面路由 |
-| 样式 | Tailwind CSS + shadcn/ui | 样式与基础交互组件 |
-| 图标 | lucide-react | 图标 |
-| 动效 | Framer Motion | 页面动效 |
-| 本地数据 | Repository / localStorage | 当前演示文章和用户数据 |
-| 目标认证 | Supabase Auth Phone OTP | 正式手机号认证（未完成） |
-| 目标数据库 | Supabase PostgreSQL + RLS | 正式业务数据（未完成） |
-| 目标文件存储 | Supabase Storage | 正式媒体存储（未完成） |
+| UI | React 18 + TypeScript | 页面和组件 |
+| 构建 | Vite 5 系列配置 | `package.json` 声明 `vite: ^5.4.1` |
+| 路由 | React Router 6 | 现有路由需后续盘点，不在本次文档任务中迁移 |
+| UI 组件 | Tailwind CSS、shadcn/ui、Radix | 当前 UI 基础 |
+| 数据访问 | Repository + `src/lib/database.ts` | 主要通过 localStorage 读写 |
+| 本地认证 | DEV 分支使用本地演示用户和 sessionStorage/localStorage | 固定验证码仅开发演示 |
+| Supabase | SDK、client、AuthContext 生产分支和生成类型已存在 | 不代表后端已完成；当前没有正式 migration |
 
-## 2. 当前运行架构
+当前主分支基线：`4fbb0fda153eece963eb975773f7ac74f332357b`（2026-10-30）。这次变更只新增/修订文档，不代表业务代码已按本架构实现。
 
-浏览器 -> React 页面/组件 -> Repository -> localStorage/sessionStorage。
+## 2. 已发现的数据模型问题
 
-本地演示登录凭据只用于 Vite DEV 环境。固定验证码和管理员演示密码不是安全认证，不得部署到公网，不得存储真实客户数据。
+以下均为当前 main 的现状，不应误认为目标数据库结构：
 
-## 3. 主要目录
+1. `src/lib/databaseSchema.ts` 和 `src/repositories/user/types.ts` 的用户结构包含密码、`user/editor/admin` 角色、`following[]` / `followers[]` 等本地演示字段。
+2. `src/models/Post.ts` 将作者对象、标签数组、点赞用户数组和评论数组嵌套在文章对象中；状态使用 `published/draft/scheduled`。
+3. `src/integrations/supabase/types.ts` 又定义了 `profiles/posts/comments/categories/tags` 等另一套字段结构；`posts.likes`、`posts.tags`、`profiles.followers/following` 仍是数组型字段，`posts` 类型未完整描述与 `profiles` 的关系。
+4. `src/lib/database.ts` 是 localStorage 表模拟，不具备数据库事务、跨设备共享、行级权限或并发控制。
+5. `AuthContext.tsx` 在 DEV 使用本地认证，在非 DEV 分支读取 Supabase Auth 和 profiles；`phoneAuth.ts` 的固定验证码仅适用于本地演示，正式验证流程未完成。
+6. `src/lib/data.ts` 是现有兼容聚合出口；在未盘点调用方前，不得将它视为重复数据源而直接删除。
 
-- `src/pages/`：路由页面。
-- `src/components/`：可复用 UI 组件。
-- `src/components/home/`：首页 Banner、Sidebar、PostList。
-- `src/contexts/`：认证与主题上下文。
-- `src/repositories/`：文章、用户等数据访问封装。
-- `src/lib/`：基础数据与工具。
-- `src/integrations/supabase/`：Supabase 客户端集成代码（当前不是本地演示模式的权威数据源）。
-- `tests/`：自动化测试。
-- `docs/`：需求、架构、路线图和变更记录。
+后续应逐步建立唯一领域模型与持久化映射，禁止继续扩散重复的 Post/User 定义。
 
-## 4. 目标云端架构
+## 3. 目标分层
 
-浏览器 -> React UI -> Repository/Data Adapter -> Supabase JS SDK -> Supabase Auth / PostgreSQL / Storage。
-
-- 身份主键使用 `auth.users.id`。
-- `public.profiles.id` 与 Auth user UUID 一致。
-- 文章、评论、互动等业务实体只以 Supabase PostgreSQL 为唯一权威数据源。
-- RLS 负责数据行级授权；前端角色仅用于显示，不能作为安全边界。
-- Supabase 项目 ref：`wkywjpjfhpyxffsmmgka`。
-- MongoDB Atlas 暂不作为重复业务数据源。
-
-## 5. 目标权限模型
-
-- user：创建、发布、编辑、删除自己的文章。
-- editor：按最终策略管理全站文章。
-- admin：全站内容和用户管理。
-- 新用户默认 user；客户端不可自行提升角色。
-- 所有权限需在数据库 RLS/受信任服务端校验。
-
-## 6. 环境变量与密钥
-
-- 浏览器只允许使用 Supabase project URL 和 publishable/anon key。
-- service_role key 只能留在受信任服务端/密钥管理器，绝不能写入 Vite 客户端或 Git。
-- 真实项目配置必须通过本地 `.env.local`，并确保 gitignore 排除。
-- 提交 `.env.example` 只包含变量名和占位说明，不包含真实密钥。
-
-## 7. 开发质量门禁
-
-每个 PR 至少执行：
-```bash
-npm ci
-npm test
-npm run build
-npm run lint
+```text
+React 页面 / 组件
+        ↓
+Feature hooks / application services
+        ↓
+Repository contracts（按业务动作定义）
+        ↓
+Data adapters
+   ┌───────────────┬────────────────┐
+   │ Local Demo    │ Cloud Adapter  │
+   │ localStorage  │ PostgreSQL API │
+   └───────────────┴────────────────┘
+                          ↓
+               Auth / PostgreSQL / Storage
 ```
-如 lint 有历史错误，必须记录基线，确保本次没有新增错误，并逐步清理。
+
+原则：
+
+- 页面和组件不得直接读写 localStorage，也不得直接散落 `supabase.from()`。
+- 本地演示适配器与未来云端适配器实现同一组显式 Repository 契约；不提前建设通用 ORM 或复杂插件框架。
+- 领域模型与数据库 Row/DTO 分开；字段命名转换集中在适配器。
+- Supabase 或其他托管后端尚未最终确认。数据库设计文档先定义 PostgreSQL 目标模型，不代表已经批准某一云厂商或项目。
+- 本地数据迁移必须先备份、预览、幂等导入和核对，不得覆盖用户现有内容。
+
+## 4. 已确认的身份与权限架构
+
+### 4.1 统一成员身份
+
+- Auth 身份由选定的认证服务提供；若最终采用 Supabase，则 `auth.users.id` 是身份主键。
+- `profiles` 仅保存社区展示资料，不保存密码，不把客户端可修改的 metadata 当作授权来源。
+- 是否已经加入社区由 `community_memberships` 表达；所有已加入用户都是同一种 `member` 身份。
+- 作者不是另一种用户身份；文章作者由 `posts.author_id` 表达。
+
+### 4.2 发布权限
+
+- `publish_posts` 是独立权限，控制成员是否可以创建草稿、编辑自己的文章和发布文章。
+- 首期受邀成员完成加入验证后，默认授予 `publish_posts`。
+- 未来开放自行注册时，新注册成员默认不授予 `publish_posts`；可经管理员批准或后续发布资格机制授予。
+- 管理员的成员管理权限与发布权限分离；管理员本身仍是社区成员。
+- 任何授权、撤销必须经过受信任服务端/数据库流程，并记录授予来源、操作者、时间和原因。
+- 前端角色字段、隐藏按钮和用户可编辑的 `user_metadata` 均不是安全边界。
+
+首期 SQL 设计只保留明确的 `publish_posts` 与 `manage_members` 能力。更细的编辑/审核能力需单独决策，不把旧 `editor` 角色直接照搬到正式云端模型。
+
+## 5. 目标数据域
+
+详细字段与关系见 [数据库设计](DATABASE-DESIGN.md)，SQL 参考见 [SQL 设计稿](sql/identity-content-schema-reference.sql)。核心数据域包括：
+
+- `profiles`：Auth 身份的一对一社区资料。
+- `invitations`：一次性邀请 token 摘要、创建者、过期、领取与撤销记录。
+- `community_memberships`：成员资格、加入方式和状态。
+- `member_permissions` / `member_permission_events`：当前能力和不可覆盖的权限变更轨迹。
+- `posts` / `post_revisions`：文章及版本快照。
+- `categories` / `tags` / `post_tags`：分类和标签关系。
+- `comments`：评论与首期一级回复。
+- `favorites`：用户私有收藏，不与点赞混用。
+- `community_settings`：注册模式和公开文章开关。
+
+当前为单社区设计，不引入 `tenant_id` 或多租户抽象。
+
+## 6. 内容可见性与安全边界
+
+- 已发布文章默认 `members`，公开发布开关默认关闭。
+- 草稿不因 `visibility` 字段而公开；草稿仅作者可见，正式管理访问规则另行批准。
+- `public` 文章只有在后续明确启用公开发布、匿名 API 授权、RSS/SEO 和缓存规则后才能对外公开。
+- 成员可见内容必须同时受应用路由、数据 API、RLS、搜索结果、图片资源、RSS 和缓存策略约束。
+- 收藏列表仅本人可读；管理员默认不得读取成员私人收藏。
+- 邀请明文 token 只在生成/发送时短暂出现；数据库只存 SHA-256 摘要，不记录到日志。
+- Supabase `service_role` 或任何可绕过 RLS 的密钥只能保存在受信任服务端，不得放入浏览器或提交到 Git。
+
+## 7. Supabase 与环境阻塞
+
+目前不能确定仓库实际应连接哪个 Supabase 项目：
+
+- README 和部分旧需求记录：`wkywjpjfhpyxffsmmgka`。
+- `supabase/config.toml`：`ppdgfbixivvdpxjhfuva`。
+- `src/integrations/supabase/client.ts`：同样硬编码 `ppdgfbixivvdpxjhfuva`。
+
+在负责人核实项目归属、已有数据、Auth、区域与环境前：
+
+1. 不执行 `supabase link`、`db pull`、`db push`、migration 或任何 SQL 写入。
+2. 不从仓库客户端文件推断某个 ref 已获批准。
+3. 不复制或公开任何密钥；公开客户端 key 也应改为环境配置管理，后续单独处理。
+
+## 8. 工程质量与迁移原则
+
+- 所有云端 DDL 通过版本化 migration；禁止在生产控制台手工改表而不留迁移。
+- 先在隔离环境执行 migration、检查 RLS/grants、生成 TypeScript types，再开发 Cloud Adapter。
+- 新公开 schema 表必须启用 RLS；grant 和 policy 必须同时核对。
+- UPDATE policy 同时包含 `USING` 与 `WITH CHECK`；每个用户可写表必须覆盖 A/B 越权测试。
+- 不使用可由用户编辑的 `user_metadata` 进行授权；避免未经专项安全评审的 `SECURITY DEFINER` 函数。
+- 每个 PR 执行 `npm ci`、`npm test`、`npm run build`、`npm run lint`，报告真实结果。
+
+## 9. 参考资料
+
+- [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- [Supabase Securing the Data API](https://supabase.com/docs/guides/api/securing-your-api)
+- [Supabase Auth User Management](https://supabase.com/docs/guides/auth/managing-user-data)
