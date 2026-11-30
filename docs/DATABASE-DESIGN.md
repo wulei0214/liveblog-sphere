@@ -228,7 +228,7 @@ erDiagram
 - 成员恢复为 active 后，其本人文章、草稿和修订访问自动恢复，无需数据搬迁。
 - 历史已发布文章的作者署名继续展示；注销 profile 使用“已注销成员”tombstone 展示，不泄露原始资料。
 - active members 之间可查看公开资料字段白名单：`username`、`display_name`、`avatar_url`、`bio`、`created_at`。认证手机号/邮箱不存入 `profiles`。RLS 使用内部 `profiles.directory_visible` 投影判断目标成员是否 active，避免通过 membership 表 RLS 产生递归或暴露其他成员状态；成员状态变更必须在同一受信任事务中同步更新该字段。
-- suspended 成员仍可读取并更新自己的资料，但不能浏览其他成员目录；更新列仅限 `display_name/avatar_url/bio`。
+- suspended 成员仍可读取并更新自己的资料，但不能浏览其他成员目录；removed 成员不能更新资料；更新列仅限 `display_name/avatar_url/bio`。
 - 软删除文章可由仍为 active 的作者读取和恢复；作者 suspended/removed 期间失去成员区访问，恢复 active 后自动恢复访问。
 - username 的历史占用和冷却期仍由 ADR-P11 处理；注销时不得让他人无审查地冒用旧名称。
 ## 5. 关键 SQL 约束和索引
