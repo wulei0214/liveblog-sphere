@@ -59,7 +59,7 @@
 | DB-05 | 数据库自动化测试 | SQL/集成测试身份矩阵 | anon、A、B、reader、publisher、admin 的正反向案例通过 | DB-03/04 |
 | DB-06 | 类型生成 | 数据库 schema 对应 TS types | `src/integrations/supabase/types.ts` 不再人工保留旧版结构；有生成记录 | DB-02/04 |
 | DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件 actor/subject 使用 profile ID；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
-| DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
+| DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；先提交 profile tombstone + membership/permission 撤销事务，再调用 Auth Admin API；Auth API 失败可重试且业务访问持续拒绝；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
 | DB-09 | current_profile_id() 安全专项 | SECURITY DEFINER 函数、ACL、search_path、函数所有者与 RLS 调用审查 | 无参数；只映射当前 auth.uid()；SET search_path=''; 全对象 schema-qualified；REVOKE PUBLIC/anon；仅 GRANT authenticated；运行 Supabase Advisors；验证调用者只能得到自身 profile ID | DB-01 |
 | DB-10 | profile 列级权限与目录投影 | Data API profile SELECT/UPDATE grants、RLS 与 directory_visible 同步 | authenticated 只能 SELECT 批准的公开字段；只能 UPDATE display_name/avatar_url/bio；不能读取/修改 auth_user_id、匿名化字段和 directory_visible；成员状态变更必须在同一事务同步投影 | DB-01/DB-04 |
 
