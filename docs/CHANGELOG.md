@@ -13,6 +13,8 @@
 - 记录仓库中的 Supabase project ref 冲突、旧数据模型重复以及当前没有正式 migration 的事实。
 - 本次仅修改文档；没有修改业务代码、执行数据库迁移、连接云端项目或运行产品测试。
 - 根据 PR #5 复审意见补充账号注销/FK 阻塞、成员移除后的内容处置、邀请码事件审计、受信任写入网关、速率限制、Storage 访问控制、profile 隐私与威胁模型。
+- 负责人确认 ADR-P07/P08/P09/P10 与 ADR-T12：采用稳定 profiles.id、可空唯一 auth_user_id、Auth 删除 SET NULL、业务/审计 FK 指向 profiles、current_profile_id() 安全桥接、邀请绑定已验证主联系方式及 HMAC 摘要。
+- 同步修订 DATABASE-DESIGN、PRD、ARCHITECTURE、SECURITY-THREAT-MODEL、IMPLEMENTATION-BACKLOG 和两份 SQL 参考稿；新增 Auth/profile 映射、注销 tombstone、重绑安全、成员恢复访问和列级 grants 的验证要求。
 - 修复 SQL 参考中的回收站作者读取、公开文章评论/收藏一致性、community_settings 更新时间触发器以及 invitation 验证查询的 NULL 比较问题。
 - 将已被新路线取代的旧路线图和历史变更记录另存归档，避免基线重写丢失可发现的历史说明。
 
