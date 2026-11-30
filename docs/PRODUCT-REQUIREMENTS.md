@@ -127,7 +127,7 @@ LiveBlog Sphere 是面向熟人和受邀成员的多用户内容社区。主要�
 
 - 采用稳定业务主体 B：`profiles.id` 独立生成，不等于 Auth UUID；`profiles.auth_user_id` 是可空、唯一的当前认证身份映射。
 - Auth 用户物理删除时，`profiles.auth_user_id` 通过 `ON DELETE SET NULL` 解除绑定；文章、评论、修订、收藏、成员/权限事件继续引用稳定 `profiles.id`，不级联删除。
-- 注销流程将 display_name 设为“已注销成员”、avatar_url/bio 清空、成员状态移除、全部权限撤销、认证会话撤销，并解除 Auth 身份绑定。username 的历史占用/冷却策略由 ADR-P11 再确定；不得未经设计直接将旧 username 分配给其他成员。
+- 注销采用可重试两阶段流程：先在业务数据库事务中匿名化 profile、移除 membership、撤销权限并写审计；再由受信任服务端撤销会话并调用 Auth Admin API 删除身份，FK 自动解除 auth_user_id。若 Auth API 失败，业务访问仍被封锁并可安全重试。username 的历史占用/冷却策略由 ADR-P11 再确定；不得未经设计直接将旧 username 分配给其他成员。
 - 重新注册后不能凭请求体中的 profile_id 认领旧业务主体；必须重新验证主联系方式并通过受信任的重绑/恢复流程。是否长期保留联系方式 HMAC 用于自动匹配，需单独隐私/保留评审；当前不把原始邮箱/手机号写入 profiles。
 - 成员目录的公开字段白名单为 username、display_name、avatar_url、bio、created_at；手机号/邮箱由 Auth provider 保管，不存入 profiles，也不向成员或普通管理员展示。
 - active members 可查看 active members 的公开资料；suspended 成员可以读取和更新自己的资料，但不能浏览其他成员目录。为保留历史文章署名，active members 可以读取拥有已发布文章的作者最小展示资料。
