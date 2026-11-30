@@ -1,6 +1,6 @@
 # LiveBlog Sphere 后续开发任务清单
 
-- 版本：1.0.0
+- 版本：1.1.0
 - 日期：2026-11-30
 - 依据：[PRD](PRODUCT-REQUIREMENTS.md)、[架构](ARCHITECTURE.md)、[数据库设计](DATABASE-DESIGN.md)、[ADR](DECISION-LOG.md)
 - 当前状态：仅形成正式开发基线；以下开发任务尚未开始
@@ -21,7 +21,7 @@
 - BASE-03：项目负责人 + 技术负责人。
 - BASE-04：技术负责人。
 - CORE/INV/MEMBER/PERM：应用技术负责人/开发。
-- DB-01~DB-08：数据库负责人/后端开发；测试负责人负责正反例。
+- DB-01~DB-10：数据库负责人/后端开发；安全负责人专项审查 current_profile_id；测试负责人负责正反例。
 - PILOT-01：项目负责人、技术负责人和隐私/法律顾问共同签署。
 - 各任务在开发排期时补充实际承接人和目标日期；未有人员/资源承诺前，不填估算或虚构日期。
 
@@ -52,14 +52,16 @@
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| DB-01 | 生成 migration | profiles、invitations、memberships、permissions、permission_events、settings | migration 可在空白隔离项目按序执行；没有手工生产 SQL | BASE-01/02/03 |
+| DB-01 | 生成 migration | profiles（稳定业务 ID + auth_user_id 映射）、invitations、memberships、permissions、events、settings | migration 可在空白隔离项目按序执行；仅 profiles.auth_user_id 引用 auth.users，使用 ON DELETE SET NULL + 非 NULL 唯一索引 | BASE-01/02/03 |
 | DB-02 | 核心内容表 | posts、post_revisions、categories、tags、post_tags、comments、favorites | 外键、唯一约束、删除行为与本设计一致 | DB-01 |
-| DB-03 | 邀请领取事务 | 认证用户关联、锁定/条件更新 invite、创建 membership、默认授予 publish_posts | 单次使用、并发冲突、事务回滚和重复请求均有测试 | DB-01 |
-| DB-04 | RLS / grants | 每个暴露表的 RLS、最小 grants、无匿名读取 | A/B 用户隔离；无发布权用户不能写；管理员只获得明确管理范围 | DB-01/02 |
+| DB-03 | 邀请领取事务 | 验证 Auth 主联系方式、解析/创建 profile、条件更新 invite、创建 membership、默认授予 publish_posts | 只接受 verified_primary_contact；HMAC 匹配；全流程事务原子；profile/auth 映射和权限审计一致；并发只有一个成功 | DB-01, INV-02 |
+| DB-04 | RLS / grants | 每个暴露表的 RLS、最小 grants、current_profile_id() 身份桥接 | 全部业务策略使用 profile ID；A/B 用户隔离；无发布权不能写；profile 仅公开列可读、有限列可更新；匿名无业务访问 | DB-01/02/DB-09 |
 | DB-05 | 数据库自动化测试 | SQL/集成测试身份矩阵 | anon、A、B、reader、publisher、admin 的正反向案例通过 | DB-03/04 |
 | DB-06 | 类型生成 | 数据库 schema 对应 TS types | `src/integrations/supabase/types.ts` 不再人工保留旧版结构；有生成记录 | DB-02/04 |
-| DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
-| DB-08 | 账号注销/外键策略实施 | 按 ADR-P08 修改身份主体、FK、RLS 与注销事务 | 只有 ADR-P08 签字后实施；必须覆盖 Auth 删除、匿名化、内容保留/删除测试 | ADR-P08 |
+| DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件 actor/subject 使用 profile ID；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
+| DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
+| DB-09 | current_profile_id() 安全专项 | SECURITY DEFINER 函数、ACL、search_path、函数所有者与 RLS 调用审查 | 无参数；只映射当前 auth.uid()；SET search_path=''; 全对象 schema-qualified；REVOKE PUBLIC/anon；仅 GRANT authenticated；运行 Supabase Advisors；验证调用者只能得到自身 profile ID | DB-01 |
+| DB-10 | profile 列级权限 | Data API profile SELECT/UPDATE grants 与 RLS | authenticated 只能 SELECT 批准的公开字段；只能 UPDATE display_name/avatar_url/bio；不能读取/修改 auth_user_id 和匿名化内部字段 | DB-01/DB-04 |
 
 ## 3.1 Taxonomy 管理任务
 
@@ -71,7 +73,8 @@
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| CONTENT-01 | 文章 CRUD 与可见性 | draft/published/archived，members 默认，public 关闭 | 读取列表/详情/搜索都执行同一权限；草稿仅作者可见 | DB-02/04 |
+| CONTENT-01 | 文章 CRUD 与可见性 | draft/published/archived，members 默认，public 关闭 | 读取列表/详情/搜索都执行同一权限；草稿仅 active 作者可见 | DB-02/04 |
+| MEMBER-02 | 暂停/移除/恢复内容访问 | 成员状态变更、历史文章与草稿访问策略 | 移除作者已发布文章仍对其他 active members 可见；作者失去成员区访问；草稿仅保留不开放；恢复 active 后本人文章/草稿/修订自动恢复 | DB-04, ADR-P07 |
 | CONTENT-02 | 版本历史和自动保存 | revision 快照、恢复新版本、保存状态 | 不静默丢失草稿；修订恢复生成新版本；保留策略由审批确认 | CONTENT-01 |
 | CONTENT-03 | 分类/标签 | categories/tags/post_tags | 不使用 tags 数组作为正式关系源 | DB-02 |
 | COMMENT-01 | 评论与一级回复 | comments.parent_id | 回复属于同一 post；数据库/服务端阻止二级以上嵌套 | DB-02/04 |
