@@ -68,9 +68,13 @@ SET search_path = ''
 AS $current_profile$
   SELECT p.id
   FROM public.profiles AS p
-  WHERE p.auth_user_id = (SELECT auth.uid())
+  WHERE (SELECT auth.uid()) IS NOT NULL
+    AND p.auth_user_id = (SELECT auth.uid())
   LIMIT 1
 $current_profile$;
+-- On Supabase this function must be owned by postgres so the lookup bypasses profile RLS
+-- without recursively invoking the same policy. Review this owner requirement per provider.
+ALTER FUNCTION public.current_profile_id() OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.current_profile_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.current_profile_id() TO authenticated;
 
