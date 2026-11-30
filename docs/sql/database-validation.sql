@@ -43,6 +43,13 @@ WHERE c.contype = 'f' AND c.confrelid = 'auth.users'::regclass;
 -- Expected: exactly public.profiles.auth_user_id -> auth.users.id ON DELETE SET NULL.
 -- Any other business/audit FK to auth.users is a schema regression.
 
+-- A business profile without an Auth identity must not remain an active member.
+-- This catches direct/out-of-band Auth deletion that bypassed the tombstone workflow.
+SELECT p.id, p.is_anonymized, m.status
+FROM public.profiles AS p
+JOIN public.community_memberships AS m ON m.user_id = p.id
+WHERE p.auth_user_id IS NULL AND m.status = 'active';
+
 -- 5. Verify partial uniqueness for currently linked Auth identities.
 SELECT indexname, indexdef
 FROM pg_indexes
