@@ -56,7 +56,7 @@
 | DB-02 | 核心内容表 | posts、post_revisions、categories、tags、post_tags、comments、favorites | 外键、唯一约束、删除行为与本设计一致 | DB-01 |
 | DB-03 | 邀请领取事务 | 验证 Auth 主联系方式、解析/创建 profile、条件更新 invite、创建 membership、默认授予 publish_posts | 只接受 verified_primary_contact；HMAC 匹配；全流程事务原子；profile/auth 映射和权限审计一致；并发只有一个成功 | DB-01, INV-02 |
 | DB-04 | RLS / grants | 每个暴露表的 RLS、最小 grants、current_profile_id() 身份桥接 | 全部业务策略使用 profile ID；A/B 用户隔离；无发布权不能写；profile 仅公开列可读、有限列可更新；匿名无业务访问 | DB-01/02/DB-09 |
-| DB-05 | 数据库自动化测试 | SQL/集成测试身份矩阵 | anon、A、B、reader、publisher、admin 的正反向案例通过 | DB-03/04 |
+| DB-05 | 数据库自动化测试 | 隔离 PostgreSQL RLS 集成测试、列权限交互测试及身份矩阵报告 | anon、无 membership、active reader、publisher、manage_members-only、suspended、removed、Owner 的正反向案例通过；E/F 对 INSERT post_revisions、INSERT post_tags、DELETE post_tags 均拒绝；恢复 active 后按权限恢复；验证 authenticated 可读取批准的 profiles 目录字段但无 directory_visible 列权限，且 RLS 引用该列时查询仍正常；不得以授予内部列权限绕过失败 | DB-03/04/DB-10 |
 | DB-06 | 类型生成 | 数据库 schema 对应 TS types | `src/integrations/supabase/types.ts` 不再人工保留旧版结构；有生成记录 | DB-02/04 |
 | DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件 actor/subject 使用 profile ID；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
 | DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；先提交 profile tombstone + membership/permission 撤销事务，再调用 Auth Admin API；Auth API 失败可重试且业务访问持续拒绝；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
