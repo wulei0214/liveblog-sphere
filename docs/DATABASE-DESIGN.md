@@ -208,12 +208,13 @@ erDiagram
 
 #### 注销匿名化事务
 
-1. 验证账号控制权并撤销/终止现有会话。
-2. 将 membership 状态改为 `removed`，撤销所有有效 member_permissions，写入 membership/permission 事件。
-3. 将 `display_name` 改为“已注销成员”，清空 `avatar_url` 和 `bio`，设置 `is_anonymized=true` 与 `anonymized_at`。
-4. 按 ADR-P11 的用户名历史策略处理 username；不得把原 username 无审查地释放给他人。
-5. 删除 Auth identity；`ON DELETE SET NULL` 解除 `profiles.auth_user_id` 绑定。
-6. 已发布文章保留原内容和可见范围，作者署名显示匿名化 tombstone；评论和必要审计记录保留其稳定 profile 归属。草稿保留但按移除成员访问策略不可由其本人访问，后续由获批内容治理流程处置。
+注销不是一个跨 Auth API 与 PostgreSQL 的单一 ACID 事务，必须采用幂等、可重试的两阶段流程：
+
+1. 验证账号控制权；在数据库事务内将 membership 改为 `removed`、`directory_visible=false`，撤销所有有效 member_permissions 并追加事件。
+2. 同一事务将 `display_name` 改为“已注销成员”，清空 `avatar_url` 和 `bio`，设置 `is_anonymized=true` 与 `anonymized_at`；按 ADR-P11 处理 username；保留文章和审计的 profile 外键。
+3. 提交 tombstone 事务后，由受信任服务端调用 Auth Admin API 撤销 refresh sessions 并删除 Auth identity；成功后 `ON DELETE SET NULL` 自动解除 `profiles.auth_user_id`。
+4. Auth API 失败时，profile 已是 removed/anonymized，RLS 仍阻止成员区访问；记录失败并允许幂等重试。禁止管理员从控制台直接删除 Auth 用户绕过此流程。
+5. 已发布文章保留原内容和可见范围，作者署名显示匿名化 tombstone；评论和必要审计记录保留稳定 profile 归属。草稿保留但作者不可访问，后续由获批内容治理流程处置。
 
 #### 联系方式与恢复边界
 
