@@ -95,10 +95,10 @@ erDiagram
 | `display_name` | text | 展示昵称；注销时改为“已注销成员” |
 | `avatar_url` | text | 可空；注销时清空 |
 | `bio` | text | 可空；注销时清空 |
-| `is_anonymized`, `anonymized_at` | boolean / timestamptz | tombstone 标记及时间，成对约束 |
+| `is_anonymized`, `anonymized_at` | boolean / timestamptz | tombstone 标记及时间，成对约束 |\n| `directory_visible` | boolean | 内部目录可见投影；仅受信任成员状态事务更新，不授予客户端读取/写入 |
 | `created_at`, `updated_at` | timestamptz | 数据库维护 |
 
-`profiles.id` 是永久稳定的业务主体。手机号/邮箱、密码、OTP、会话 token 不复制到 `profiles`；认证凭据由 Auth provider 管理。Data API 仅授予公开资料列 SELECT，不授予 `auth_user_id`、`is_anonymized`、`anonymized_at` 的列读取。普通成员只能更新 `display_name/avatar_url/bio`。客户端不可写身份映射和 tombstone 字段。
+`profiles.id` 是永久稳定的业务主体。手机号/邮箱、密码、OTP、会话 token 不复制到 `profiles`；认证凭据由 Auth provider 管理。Data API 仅授予公开资料列 SELECT，不授予 `auth_user_id`、`is_anonymized`、`anonymized_at` 的列读取。普通成员只能更新 `display_name/avatar_url/bio`。客户端不可写身份映射、tombstone 或 `directory_visible` 字段。
 ### 4.2 `community_settings`
 
 | 字段 | 类型 | 首期值/约束 |
@@ -226,7 +226,7 @@ erDiagram
 - 被移除作者的草稿保留，但作者在非 active 状态下不可访问；管理者不能仅凭 `manage_members` 自动读取他人草稿。后续通过单独获批的 `moderate_content`/内容治理流程处置。
 - 成员恢复为 active 后，其本人文章、草稿和修订访问自动恢复，无需数据搬迁。
 - 历史已发布文章的作者署名继续展示；注销 profile 使用“已注销成员”tombstone 展示，不泄露原始资料。
-- active members 之间可查看公开资料字段白名单：`username`、`display_name`、`avatar_url`、`bio`、`created_at`。认证手机号/邮箱不存入 `profiles`。
+- active members 之间可查看公开资料字段白名单：`username`、`display_name`、`avatar_url`、`bio`、`created_at`。认证手机号/邮箱不存入 `profiles`。RLS 使用内部 `profiles.directory_visible` 投影判断目标成员是否 active，避免通过 membership 表 RLS 产生递归或暴露其他成员状态；成员状态变更必须在同一受信任事务中同步更新该字段。
 - suspended 成员仍可读取并更新自己的资料，但不能浏览其他成员目录；更新列仅限 `display_name/avatar_url/bio`。
 - 软删除文章可由仍为 active 的作者读取和恢复；作者 suspended/removed 期间失去成员区访问，恢复 active 后自动恢复访问。
 - username 的历史占用和冷却期仍由 ADR-P11 处理；注销时不得让他人无审查地冒用旧名称。
