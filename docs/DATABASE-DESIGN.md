@@ -1,6 +1,6 @@
 # LiveBlog Sphere 数据库设计说明
 
-- 文档版本：1.0.0
+- 文档版本：1.1.0
 - 日期：2026-11-30
 - 状态：目标关系模型已形成；后端平台、Supabase 项目和生产 migration 均未批准/未执行
 - 适用阶段：首期邀请制社区 + 后续开放注册的兼容设计
@@ -24,40 +24,40 @@
 
 ```mermaid
 erDiagram
-  AUTH_USERS ||--|| PROFILES : "1:1"
-  AUTH_USERS ||--o| COMMUNITY_MEMBERSHIPS : "0..1"
-  INVITATIONS ||--o| COMMUNITY_MEMBERSHIPS : "一次领取"
-  INVITATIONS ||--o{ INVITATION_EVENTS : "生命周期审计"
-  AUTH_USERS ||--o{ MEMBER_PERMISSIONS : "能力"
-  AUTH_USERS ||--o{ MEMBER_PERMISSION_EVENTS : "授权审计"
-  AUTH_USERS ||--o{ MEMBERSHIP_EVENTS : "成员审计"
-  PROFILES ||--o{ INVITATIONS : "创建"
-  AUTH_USERS ||--o{ POSTS : "作者"
-  POSTS ||--o{ POST_REVISIONS : "版本"
-  POSTS ||--o{ POST_TAGS : "标签关联"
-  TAGS ||--o{ POST_TAGS : "标签"
-  CATEGORIES ||--o{ POSTS : "分类"
-  POSTS ||--o{ COMMENTS : "评论"
-  COMMENTS ||--o{ COMMENTS : "一级回复"
-  AUTH_USERS ||--o{ COMMENTS : "评论者"
-  AUTH_USERS ||--o{ FAVORITES : "私人收藏"
-  POSTS ||--o{ FAVORITES : "被收藏"
+  AUTH_USERS ||--o| PROFILES : "current auth link"
+  PROFILES ||--o| COMMUNITY_MEMBERSHIPS : "member status"
+  INVITATIONS ||--o| COMMUNITY_MEMBERSHIPS : "single claim"
+  INVITATIONS ||--o{ INVITATION_EVENTS : "lifecycle audit"
+  PROFILES ||--o{ MEMBER_PERMISSIONS : "capabilities"
+  PROFILES ||--o{ MEMBER_PERMISSION_EVENTS : "permission audit"
+  PROFILES ||--o{ MEMBERSHIP_EVENTS : "membership audit"
+  PROFILES ||--o{ INVITATIONS : "creates"
+  PROFILES ||--o{ POSTS : "author"
+  POSTS ||--o{ POST_REVISIONS : "revisions"
+  POSTS ||--o{ POST_TAGS : "tag links"
+  TAGS ||--o{ POST_TAGS : "tag"
+  CATEGORIES ||--o{ POSTS : "category"
+  POSTS ||--o{ COMMENTS : "comments"
+  COMMENTS ||--o{ COMMENTS : "one-level replies"
+  PROFILES ||--o{ COMMENTS : "comment author"
+  PROFILES ||--o{ FAVORITES : "private favorites"
+  POSTS ||--o{ FAVORITES : "favorited post"
 ```
 
 ### 2.1 核心关联与基数
 
 | 关系 | 基数 | 约束/含义 |
 |---|---|---|
-| `auth.users` → `profiles` | 1:1 | `profiles.id` 与认证用户 UUID 相同；profile 不保存密码 |
-| `auth.users` → `community_memberships` | 1:0..1 | 一个用户最多一条当前成员状态记录；历史变化写 `membership_events` |
+| `auth.users` → `profiles` | 1:0..1 | `profiles.auth_user_id` 唯一且可空；Auth 删除只解除绑定 |
+| `profiles` → `community_memberships` | 1:0..1 | 一个业务主体最多一条当前成员状态记录；历史变化写 `membership_events` |
 | `invitations` → `community_memberships` | 1:0..1 | `invitation_id` 唯一；一张邀请最多成功领取一次 |
-| `auth.users` → `member_permissions` | 1:N | 每个用户可有多个独立能力，如 `publish_posts` |
+| `profiles` → `member_permissions` | 1:N | 每个业务主体可有多个独立能力，如 `publish_posts` |
 | `member_permissions` → `member_permission_events` | 1:N（逻辑关系） | 事件按用户和权限代码记录，禁止覆盖历史 |
 | `posts` → `post_revisions` | 1:N | 每篇文章多个快照，版本号对文章唯一 |
 | `posts` ↔ `tags` | N:M | 通过 `post_tags` 关联表 |
 | `categories` → `posts` | 1:N | 文章可无分类或属于一个分类 |
 | `posts` → `comments` | 1:N | 评论独立存储；评论回复最多一级 |
-| `auth.users` ↔ `posts`（收藏） | N:M | 通过 `favorites`；同一用户对同一文章最多一条收藏 |
+| `profiles` ↔ `posts`（收藏） | N:M | 通过 `favorites`；同一成员对同一文章最多一条收藏 |
 
 ## 3. 表清单与职责
 
@@ -89,15 +89,16 @@ erDiagram
 
 | 字段 | 类型 | 规则 |
 |---|---|---|
-| `id` | uuid | PK；引用 `auth.users(id)` |
+| `id` | uuid | PK；稳定业务主体 ID，独立生成，不引用 Auth UUID |
+| `auth_user_id` | uuid | 可空；FK `auth.users(id) ON DELETE SET NULL`；非 NULL 部分唯一索引 |
 | `username` | text | 必填；大小写不敏感唯一索引 |
-| `display_name` | text | 展示昵称 |
-| `avatar_url` | text | 可空；对象存储策略另行设计 |
-| `bio` | text | 可空；长度由产品验证 |
+| `display_name` | text | 展示昵称；注销时改为“已注销成员” |
+| `avatar_url` | text | 可空；注销时清空 |
+| `bio` | text | 可空；注销时清空 |
+| `is_anonymized`, `anonymized_at` | boolean / timestamptz | tombstone 标记及时间，成对约束 |
 | `created_at`, `updated_at` | timestamptz | 数据库维护 |
 
-密码、OTP、会话 token、认证手机号/邮箱不复制到 profile，由选定的 Auth 服务负责。客户端不可在 profile 中写 `role`、`is_admin` 或 `can_publish`。
-
+`profiles.id` 是永久稳定的业务主体。手机号/邮箱、密码、OTP、会话 token 不复制到 `profiles`；认证凭据由 Auth provider 管理。Data API 仅授予公开资料列 SELECT，不授予 `auth_user_id`、`is_anonymized`、`anonymized_at` 的列读取。普通成员只能更新 `display_name/avatar_url/bio`。客户端不可写身份映射和 tombstone 字段。
 ### 4.2 `community_settings`
 
 | 字段 | 类型 | 首期值/约束 |
@@ -116,7 +117,7 @@ erDiagram
 |---|---|---|
 | `id` | uuid | PK |
 | `token_hash` | text | SHA-256 十六进制摘要；唯一；64 位小写十六进制；禁止存明文 token |
-| `created_by` | uuid | 引用创建者 profile |
+| `created_by` | uuid | 引用创建者 profile |\n| `binding_mode` | text | 首期固定 `verified_primary_contact`；不启用 unbound bearer invite |\n| `bound_contact_type` | text | `email/phone`；具体载体依 ADR-T03 |\n| `bound_contact_hash` | text | 规范化已验证主联系方式的 HMAC-SHA-256；pepper 仅在服务端 |
 | `expires_at` | timestamptz | 必填；必须晚于创建时间 |
 | `claimed_by`, `claimed_at` | uuid / timestamptz | 两者同时为空或同时非空；唯一领取者 |
 | `revoked_by`, `revoked_at` | uuid / timestamptz | 撤销者和时间；撤销后不可领取 |
@@ -129,7 +130,7 @@ erDiagram
 
 | 字段 | 类型 | 规则 |
 |---|---|---|
-| `user_id` | uuid | PK；引用 `auth.users(id)` |
+| `user_id` | uuid | PK；FK `profiles(id) ON DELETE RESTRICT` |
 | `status` | text | `active / suspended / removed` |
 | `join_method` | text | `invitation / self_registration / admin_added` |
 | `invitation_id` | uuid | 邀请加入时必填；唯一；其他加入方式必须为空 |
@@ -156,7 +157,7 @@ erDiagram
 | 字段 | 类型 | 规则 |
 |---|---|---|
 | `id` | uuid | PK |
-| `author_id` | uuid | 必填；引用 Auth 用户 |
+| `author_id` | uuid | 必填；FK `profiles(id) ON DELETE RESTRICT`，永久稳定业务主体 |
 | `title` | text | 必填 |
 | `slug` | text | 必填；未软删除文章全局唯一 |
 | `content_markdown` | text | 正文唯一事实源 |
@@ -189,30 +190,49 @@ erDiagram
 
 字段：`user_id`、`post_id`、`created_at`；复合主键 `(user_id, post_id)` 防止重复收藏。只允许对当前成员可见的已发布文章收藏；收藏关系只有本人可读取。管理权限不包含查看成员私有收藏。公开发布经批准开启后，active member 可以收藏公开文章，但仍需检查 `public_posts_enabled`。
 
-### 4.11 账号注销、匿名化与外键策略（P0 决策，尚未批准）
+### 4.11 账号注销、匿名化与外键策略（ADR-P08 已确认 B）
 
-当前参考 SQL 把 `profiles.id`、`community_memberships.user_id`、`posts.author_id`、`comments.author_id`、`favorites.user_id` 等直接关联到 `auth.users`，并大量采用 `ON DELETE RESTRICT`。因此 Auth 用户只要被这些数据引用，就不能物理删除；这不是可留到上线后再处理的纯运营参数，而是 schema 级阻塞。
+**正式选择 B：业务 profile 与 Auth identity 分离。** `profiles.id` 是稳定业务主体 UUID；`profiles.auth_user_id` 是当前认证身份映射，允许 NULL，并建立 `WHERE auth_user_id IS NOT NULL` 的唯一索引。
 
-可选路径：
+#### 关系和删除行为
 
-- **A：保留 Auth tombstone。** 禁止物理删除 Auth 用户；注销时撤销会话、禁止再次登录、清除/匿名化应用资料，并保留 Auth 主体占位。优点是改动小；缺点是必须确认认证服务允许清除邮箱/手机号等标识，并且满足适用的数据删除/保留要求。
-- **B：业务主体独立于 Auth（推荐）。** `profiles.id` 使用独立 UUID；新增唯一且可空的 `auth_user_id REFERENCES auth.users(id) ON DELETE SET NULL`。成员、文章、评论、收藏和修订均引用稳定的 profile 主体，而非 Auth UUID。注销时撤销会话并删除 Auth identity，保留匿名化主体和必要内容归属。需要同步调整 RLS，把 `auth.uid()` 映射到当前 profile_id，不能只改 FK。
-- **C：级联清除内容。** 物理删除用户时删除/匿名化文章、评论、修订和互动。实现较简单但可能破坏社区讨论、历史记录与他人内容关联，必须明确连带影响。
+- 唯一允许引用 `auth.users(id)` 的业务 FK 是 `profiles.auth_user_id`，使用 `ON DELETE SET NULL`。
+- `community_memberships.user_id`、`member_permissions.user_id`、`posts.author_id`、`comments.author_id`、`post_revisions.changed_by`、`favorites.user_id`、`invitations.created_by/claimed_by/revoked_by` 以及审计表 actor/subject/user 字段均引用 `profiles(id)`。
+- 内容与审计主体外键使用 `ON DELETE RESTRICT`；正常注销不物理删除 profile，避免历史内容和审计归属丢失。
+- Auth 用户删除后，`auth_user_id` 自动变为 NULL，唯一索引槽位释放；新 Auth 用户不能自行指定 profile ID，必须通过已验证联系方式/邀请或人工恢复流程完成受信任重绑。
+- 重新绑定必须保证目标 profile 当前没有 auth_user_id、当前 Auth 会话确属调用者、联系方式已在 Auth provider 验证，并在事务中更新映射；不能仅凭请求体的 profile_id/email/phone 完成。
 
-**建议：优先评估 B；由负责人结合目标后端能力、用户数据权利和适用法律审查后签署 ADR-P08。** 在签署前，不得将当前 RESTRICT FKs 转成 CASCADE/SET NULL，也不得开展生产 migration。需要法律顾问确认告知、注销、保留例外和删除时限；本设计不构成法律意见。
+#### 注销匿名化事务
 
-### 4.12 成员移除、软删除和用户名历史
+1. 验证账号控制权并撤销/终止现有会话。
+2. 将 membership 状态改为 `removed`，撤销所有有效 member_permissions，写入 membership/permission 事件。
+3. 将 `display_name` 改为“已注销成员”，清空 `avatar_url` 和 `bio`，设置 `is_anonymized=true` 与 `anonymized_at`。
+4. 按 ADR-P11 的用户名历史策略处理 username；不得把原 username 无审查地释放给他人。
+5. 删除 Auth identity；`ON DELETE SET NULL` 解除 `profiles.auth_user_id` 绑定。
+6. 已发布文章保留原内容和可见范围，作者署名显示匿名化 tombstone；评论和必要审计记录保留其稳定 profile 归属。草稿保留但按移除成员访问策略不可由其本人访问，后续由获批内容治理流程处置。
 
-- **成员暂停/移除（ADR-P07 待签）：** 推荐不自动删除或公开化历史内容；既有已发布文章继续对其他 active members 可见，保持原 visibility；草稿保持私有。被暂停/移除账号不能继续访问成员区。若需对社区隐藏内容，应经独立内容治理操作归档/下架，不能把 membership 状态当作文章删除开关。
-- **软删除：** active author 可以读取自己的已软删除文章和修订记录，以支持回收站/恢复；其他成员看不到。作者必须仍为 active member。现有 RLS 参考策略已按此修正。恢复应由作者显式操作并记录审计；永久清理时限待 ADR-T08。
-- **用户名：** 当前 lower(username) 唯一只防止同时重名，用户改名后旧名称会立即释放。需要单独决定历史占用/冷却期（ADR-P11）；建议至少保留改名前用户名的历史映射，并在冷却期内禁止他人冒用。
+#### 联系方式与恢复边界
 
+当前不在 `profiles` 保存邮箱/手机号，也不默认长期保留联系方式 HMAC。若未来需要通过相同联系方式自动找回旧 profile，必须新增独立、受限的身份恢复索引，并先完成隐私告知、保留期限、密钥轮换和删除规则评审（ADR-T15）。在此之前，恢复通过管理员核验/重新邀请的受信任流程完成。
+
+**重要：** 以上是目标模型设计，不代表 Auth 删除、匿名化事务或重绑流程已经实现。生产 migration 前必须在隔离环境验证 FK 行为、事务回滚、审计留存和重新绑定安全。
+
+### 4.12 成员暂停/移除、软删除和用户名历史（ADR-P07/P09 已确认）
+
+- 成员被暂停/移除后，失去成员区访问和写作能力；active members 仍可阅读该作者既有已发布文章，保持原 visibility。
+- 被移除作者的草稿保留，但作者在非 active 状态下不可访问；管理者不能仅凭 `manage_members` 自动读取他人草稿。后续通过单独获批的 `moderate_content`/内容治理流程处置。
+- 成员恢复为 active 后，其本人文章、草稿和修订访问自动恢复，无需数据搬迁。
+- 历史已发布文章的作者署名继续展示；注销 profile 使用“已注销成员”tombstone 展示，不泄露原始资料。
+- active members 之间可查看公开资料字段白名单：`username`、`display_name`、`avatar_url`、`bio`、`created_at`。认证手机号/邮箱不存入 `profiles`。
+- suspended 成员仍可读取并更新自己的资料，但不能浏览其他成员目录；更新列仅限 `display_name/avatar_url/bio`。
+- 软删除文章可由仍为 active 的作者读取和恢复；作者 suspended/removed 期间失去成员区访问，恢复 active 后自动恢复访问。
+- username 的历史占用和冷却期仍由 ADR-P11 处理；注销时不得让他人无审查地冒用旧名称。
 ## 5. 关键 SQL 约束和索引
 
 SQL 参考稿覆盖以下约束：
 
-- 主键 UUID；与 Auth 用户的 FK；删除行为避免级联清除用户内容。
-- username/slug/token hash 唯一索引。
+- `profiles.id` 为稳定业务主键；仅 `profiles.auth_user_id` FK 到 Auth，使用 `ON DELETE SET NULL`；所有业务/审计 FK 指向 `profiles(id)` 并采用 `ON DELETE RESTRICT`。
+- username/slug/token hash 唯一索引；`profiles.auth_user_id` 使用非 NULL 部分唯一索引。
 - invitation `claimed_at/claimed_by`、`revoked_at/revoked_by` 成对约束，`invitation_id` 唯一。
 - membership 的 join_method 与 invitation_id 一致性约束。
 - permission code / grant source / 状态枚举 CHECK。
