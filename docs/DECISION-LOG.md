@@ -21,7 +21,7 @@
 | ADR-P06 | Live 范围 | Live 指 L1 近实时刷新；不做 SSE/WebSocket 或事件直播流 | ACCEPTED |
 | ADR-P07 | 成员暂停/移除后的历史内容 | 已发布文章保留原可见范围，对其他 active members 继续可见；作者暂停/移除期间失去成员区访问；草稿保留但作者不可访问，交由后续获批的内容治理/恢复流程处置；恢复为 active 后作者对本人文章和草稿的访问自动恢复 | ACCEPTED · 2026-11-30 |
 | ADR-P08 | 账号注销与 Auth 身份解绑 | 采用 B：`profiles` 是稳定业务主体，`auth.users` 是可替换认证身份；`profiles.auth_user_id` 使用 `ON DELETE SET NULL` + 非 NULL 唯一索引；注销时匿名化 profile、撤销成员/权限并解除 Auth 绑定，文章/评论/修订/审计继续引用 tombstone profile | ACCEPTED · 2026-11-30 |
-| ADR-P09 | 成员资料可见性 | active members 可查看 active members 的公开资料字段；历史文章署名可展示最小作者资料；手机号/邮箱不存入 profiles；suspended 成员可读写自己的资料但不能浏览成员目录；RLS 使用事务同步的内部 directory_visible 投影 | ACCEPTED · 2026-11-30 |
+| ADR-P09 | 成员资料可见性 | active members 可查看 active members 的公开资料字段；历史文章署名可展示最小作者资料；手机号/邮箱不存入 profiles；suspended 成员可读写自己的资料但不能浏览成员目录；removed 成员不可更新资料；RLS 使用事务同步的内部 directory_visible 投影 | ACCEPTED · 2026-11-30 |
 | ADR-P10 | 邀请绑定与投递 | 邀请绑定经验证的主联系方式；具体为邮箱或手机号依 ADR-T03 登录方式决定；首期不允许 unbound bearer invite；使用 HMAC-SHA-256 摘要，不保存明文联系方式或 token | ACCEPTED · carrier pending ADR-T03 |
 | ADR-P11 | 用户名改名与重用 | 保留用户名历史映射并设置冷却期，避免熟人社区身份冒充；具体期限在上线前确定 | PROPOSED |
 | ADR-T12 | 受信任写入网关 | 邀请/成员/权限/社区设置等跨表写操作必须经受信任服务端和事务边界；Supabase 候选为 Edge Functions + 受限事务 RPC，最终平台待 POC | ACCEPTED · security boundary; provider implementation pending |
