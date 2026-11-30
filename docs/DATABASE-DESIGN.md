@@ -95,7 +95,8 @@ erDiagram
 | `display_name` | text | 展示昵称；注销时改为“已注销成员” |
 | `avatar_url` | text | 可空；注销时清空 |
 | `bio` | text | 可空；注销时清空 |
-| `is_anonymized`, `anonymized_at` | boolean / timestamptz | tombstone 标记及时间，成对约束 |\n| `directory_visible` | boolean | 内部目录可见投影；仅受信任成员状态事务更新，不授予客户端读取/写入 |
+| `is_anonymized`, `anonymized_at` | boolean / timestamptz | tombstone 标记及时间，成对约束 |
+| `directory_visible` | boolean | 内部目录可见投影；仅受信任成员状态事务更新，不授予客户端读取/写入 |
 | `created_at`, `updated_at` | timestamptz | 数据库维护 |
 
 `profiles.id` 是永久稳定的业务主体。手机号/邮箱、密码、OTP、会话 token 不复制到 `profiles`；认证凭据由 Auth provider 管理。Data API 仅授予公开资料列 SELECT，不授予 `auth_user_id`、`is_anonymized`、`anonymized_at` 的列读取。普通成员只能更新 `display_name/avatar_url/bio`。客户端不可写身份映射、tombstone 或 `directory_visible` 字段。
