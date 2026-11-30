@@ -145,7 +145,7 @@ Data adapters
 - 成员目录白名单：username、display_name、avatar_url、bio、created_at；认证手机号/邮箱不存入 profiles。
 - active members 可查看 active members 的公开资料；为历史文章署名可读取拥有已发布文章的作者最小资料。
 - RLS 通过内部 `profiles.directory_visible` 投影判断目标成员是否 active；成员状态变更必须与该投影在同一受信任事务更新，避免 profile policy 读取受 RLS 限制的 membership 表造成递归或状态枚举。
-- suspended 成员可读写自己的展示资料，但不能浏览其他成员目录；更新仅限 display_name/avatar_url/bio。
+- suspended 成员可读写自己的展示资料，但不能浏览其他成员目录；removed 成员不能更新资料；更新仅限 display_name/avatar_url/bio。
 - 注销后展示“已注销成员”tombstone，清空 avatar/bio，保留必要业务关联；保留期限和法律例外由负责人/法律顾问核验。
 - 在试用前完成隐私告知、数据导出/注销说明、保留期限和安全事件联系流程。
 
