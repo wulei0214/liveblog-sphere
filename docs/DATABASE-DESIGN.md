@@ -326,7 +326,7 @@ RLS 仅控制行访问；SQL GRANT 控制角色能否触及对象。两者必须
 
 | 当前字段/结构 | 目标结构 | 迁移说明 |
 |---|---|---|
-| local `users.id` / Auth user | `auth.users.id` + `profiles.id` | 新身份 UUID 与旧本地 ID 不同；不导入密码或旧会话 |
+| local `users.id` / Auth user | `profiles.id`（稳定业务主体）+ `profiles.auth_user_id`（可空的 Auth 身份映射，FK 指向 `auth.users.id`） | 业务数据统一关联 `profiles.id`；Auth UUID 仅用于认证映射，不作为业务主体 ID；新 profile UUID 与旧本地 ID 不同；不导入密码或旧会话 |
 | local `role=user/editor/admin` | membership + member_permissions | 不直接映射为生产能力；邀请默认 `publish_posts`，管理员能力须单独引导 |
 | local `password` | Auth provider | 不迁移明文/旧密码 |
 | `following[]` / `followers[]` | 首期不迁移 | 关注不在首期范围 |
