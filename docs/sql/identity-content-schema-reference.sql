@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   avatar_url text,
   bio text,
   is_anonymized boolean NOT NULL DEFAULT false,
+  -- Internal projection maintained atomically with membership status by trusted transactions.
+  directory_visible boolean NOT NULL DEFAULT false,
   anonymized_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -482,10 +484,7 @@ USING (
       WHERE viewer.user_id = (SELECT public.current_profile_id()) AND viewer.status = 'active'
     )
     AND (
-      EXISTS (
-        SELECT 1 FROM public.community_memberships AS target
-        WHERE target.user_id = public.profiles.id AND target.status = 'active'
-      )
+      public.profiles.directory_visible = true
       OR EXISTS (
         SELECT 1 FROM public.posts AS authored
         WHERE authored.author_id = public.profiles.id
@@ -807,6 +806,8 @@ COMMIT;
 --   If no row returned: ROLLBACK and reject with a non-enumerating error.
 --   INSERT public.community_memberships(user_id,status,join_method,invitation_id)
 --   VALUES (:profile_id,'active','invitation',:invitation_id);
+--   UPDATE public.profiles SET directory_visible = true WHERE id = :profile_id;
+--   (Every trusted membership status transition must update directory_visible in the same transaction.)
 --   INSERT/activate member_permissions(user_id,permission_code,is_active,grant_source,granted_by)
 --   VALUES (:profile_id,'publish_posts',true,'invite_default',:inviter_profile_id)
 --   ON CONFLICT (user_id,permission_code) DO UPDATE ...;
