@@ -496,8 +496,22 @@ USING (
 -- Suspended members may update only their own display fields; column grants enforce this.
 CREATE POLICY profiles_self_update ON public.profiles
 FOR UPDATE TO authenticated
-USING (id = (SELECT public.current_profile_id()))
-WITH CHECK (id = (SELECT public.current_profile_id()));
+USING (
+  id = (SELECT public.current_profile_id())
+  AND EXISTS (
+    SELECT 1 FROM public.community_memberships AS m
+    WHERE m.user_id = (SELECT public.current_profile_id())
+      AND m.status IN ('active', 'suspended')
+  )
+)
+WITH CHECK (
+  id = (SELECT public.current_profile_id())
+  AND EXISTS (
+    SELECT 1 FROM public.community_memberships AS m
+    WHERE m.user_id = (SELECT public.current_profile_id())
+      AND m.status IN ('active', 'suspended')
+  )
+);
 
 CREATE POLICY membership_events_self_read ON public.membership_events
 FOR SELECT TO authenticated USING (user_id = (SELECT public.current_profile_id()));
