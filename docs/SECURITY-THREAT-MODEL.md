@@ -58,7 +58,7 @@
 | TM-09 | 管理员变更成员/权限后无审计 | membership_events、member_permission_events、invitation_events 同事务追加 | 每种管理动作检查事件一致性，禁止 UPDATE/DELETE |
 | TM-10 | service-role/secret key 泄漏或越权使用 | 仅服务端 secrets；最小化使用；每个 gateway 显式验证 actor capability；密钥轮换和审计 | 前端 bundle / Git 无 secret；低权限 actor 调用管理 endpoint 被拒 |
 | TM-11 | 评论、收藏、OTP 或邀请创建遭自动化滥用 | IP/user/admin 维度速率限制、退避、配额、异常告警 | 超限返回 429/冷却；合法低频请求仍成功 |
-| TM-12 | Auth 用户删除与业务外键冲突，或误删他人内容 | 稳定 profiles.id；仅 profiles.auth_user_id -> auth.users ON DELETE SET NULL；业务/审计 FK -> profiles ON DELETE RESTRICT；注销只做 tombstone | Auth 删除后 auth_user_id 置空；文章/评论/审计仍关联原 profile；禁止业务数据级联删除 |
+| TM-12 | Auth 用户删除与业务外键冲突，或误删他人内容 | 稳定 profiles.id；仅 profiles.auth_user_id -> auth.users ON DELETE SET NULL；业务/审计 FK -> profiles ON DELETE RESTRICT；注销只做 tombstone | Auth 删除成功后 auth_user_id 置空；Auth API 失败时 profile 已 removed/anonymized 且业务访问仍拒绝；文章/评论/审计仍关联原 profile；禁止业务数据级联删除 |
 | TM-13 | 账号/成员状态和文章可见性语义混乱 | 已发布内容可见性按读者 membership 判断；作者被移除不自动下架；草稿作者仅 active 时可读；恢复后访问恢复 | 移除作者的已发布文章仍对其他 active members 可见；移除作者不可读草稿；恢复后草稿可读 |
 | TM-14 | 恶意用户调用身份映射函数或尝试伪造 profile_id | current_profile_id() 无参数，只使用 auth.uid() 查找映射；SECURITY DEFINER 空 search_path；撤销 PUBLIC/anon，authenticated 最小执行 | 任意用户调用只能得到自己的 profile ID；无映射返回 NULL；不能传入其他 user/profile ID；函数 ACL 与 Supabase Advisors 检查通过 |
 | TM-15 | directory_visible 与 membership 状态不同步，导致目录泄露或成员被隐藏 | 仅受信任成员状态事务更新内部投影；与 membership.status 同事务；客户端无列权限 | active 对应 true；suspended/removed/无 membership 对应 false；并发状态切换和事务回滚后两表一致 |
