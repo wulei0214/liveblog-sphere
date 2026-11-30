@@ -40,7 +40,7 @@
 8. 管理员本身仍是社区成员；`manage_members` 与 `publish_posts` 分离。
 9. 每次授权、撤销、成员状态变化和邀请生命周期变化均须追加审计事件。
 10. 被移除成员的已发布文章不因作者状态变化自动删除、归档或公开；草稿不对其他成员开放。
-11. Auth 用户物理删除只解除 `profiles.auth_user_id`；不得级联删除业务 profile 或其内容/审计关系。
+11. Auth 用户物理删除只解除 `profiles.auth_user_id`；不得级联删除业务 profile 或其内容/审计关系。注销采用可重试的两阶段流程：先在数据库事务内完成 profile tombstone、membership removed、directory_visible=false、权限撤销和审计；再由受信任服务端调用 Auth Admin API 撤销/删除身份，FK 自动 SET NULL。Auth API 失败时业务访问仍被封锁，允许安全重试；禁止直接从控制台绕过业务注销流程删除 Auth 用户。
 
 ## 3. 技术待决策与阻塞项
 
