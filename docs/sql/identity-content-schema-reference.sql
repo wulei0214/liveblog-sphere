@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS public.invitations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   token_hash text NOT NULL UNIQUE,
   created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  -- 'unbound' is reserved for a possible future flow only; phase 1 has no claim path for it.
+  -- The phase-1 trusted claim service must accept verified_primary_contact exclusively.
   binding_mode text NOT NULL DEFAULT 'verified_primary_contact'
     CHECK (binding_mode IN ('verified_primary_contact', 'unbound')),
   bound_contact_type text CHECK (bound_contact_type IN ('email', 'phone')),
@@ -636,6 +638,10 @@ WITH CHECK (
     WHERE p.user_id = (SELECT public.current_profile_id())
       AND p.permission_code = 'publish_posts' AND p.is_active = true
   )
+  AND EXISTS (
+    SELECT 1 FROM public.community_memberships AS m
+    WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active'
+  )
 );
 
 CREATE POLICY post_tags_visible_read ON public.post_tags
@@ -655,6 +661,8 @@ WITH CHECK (
   AND EXISTS (SELECT 1 FROM public.member_permissions AS p
               WHERE p.user_id = (SELECT public.current_profile_id())
                 AND p.permission_code = 'publish_posts' AND p.is_active = true)
+  AND EXISTS (SELECT 1 FROM public.community_memberships AS m
+              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
 );
 CREATE POLICY post_tags_author_delete ON public.post_tags
 FOR DELETE TO authenticated
@@ -664,6 +672,8 @@ USING (
   AND EXISTS (SELECT 1 FROM public.member_permissions AS p
               WHERE p.user_id = (SELECT public.current_profile_id())
                 AND p.permission_code = 'publish_posts' AND p.is_active = true)
+  AND EXISTS (SELECT 1 FROM public.community_memberships AS m
+              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
 );
 
 -- Active authors can see their own soft-deleted comments to support recovery.
@@ -751,9 +761,14 @@ WITH CHECK (
                   )
                 ))
 );
+-- Even self-owned favorite deletion is a member-area operation in phase 1.
 CREATE POLICY favorites_self_delete ON public.favorites
 FOR DELETE TO authenticated
-USING (user_id = (SELECT public.current_profile_id()));
+USING (
+  user_id = (SELECT public.current_profile_id())
+  AND EXISTS (SELECT 1 FROM public.community_memberships AS m
+              WHERE m.user_id = (SELECT public.current_profile_id()) AND m.status = 'active')
+);
 
 -- -----------------------------------------------------------------------------
 -- 6. Least-privilege grants. No grants are made to anon.
