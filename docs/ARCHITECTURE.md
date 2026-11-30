@@ -1,6 +1,6 @@
 # LiveBlog Sphere 技术架构说明
 
-- 文档版本：2.0.0
+- 文档版本：2.1.0
 - 更新日期：2026-11-30
 - 产品方向：熟人邀请制内容社区
 - 当前实现状态：本地演示版；云端认证、业务数据和 RLS 尚未完成
@@ -60,12 +60,15 @@ Data adapters
 
 ## 4. 已确认的身份与权限架构
 
-### 4.1 统一成员身份
+### 4.1 统一成员身份与稳定业务主体（ADR-P08 已确认 B）
 
-- Auth 身份由选定的认证服务提供；若最终采用 Supabase，则 `auth.users.id` 是身份主键。
-- `profiles` 仅保存社区展示资料，不保存密码，不把客户端可修改的 metadata 当作授权来源。
-- 是否已经加入社区由 `community_memberships` 表达；所有已加入用户都是同一种 `member` 身份。
-- 作者不是另一种用户身份；文章作者由 `posts.author_id` 表达。
+- Auth Provider 负责验证登录身份；Auth UUID 不是业务主键。
+- `profiles.id` 是独立生成且长期稳定的业务主体 ID；`profiles.auth_user_id` 是可空的当前认证身份映射，使用 `ON DELETE SET NULL` 和非 NULL 部分唯一索引。
+- `community_memberships`、`member_permissions`、文章/评论/修订/收藏和审计表统一引用 `profiles.id`；只有 `profiles.auth_user_id` 引用 `auth.users(id)`。
+- Auth 用户注销/删除只解除认证映射；业务 profile 进入匿名化 tombstone，历史内容和审计归属保留。
+- 新 Auth identity 重新绑定旧 profile 必须经过已验证身份和受信任恢复事务；客户端不能提交任意 profile_id。
+- `profiles` 不保存手机号/邮箱；Data API 只授予批准的展示列，认证映射和匿名化内部列不可直接读取。
+- 是否加入社区由 `community_memberships` 表达；所有加入者统一为 `member`。作者不是另一种身份，发布能力由 `publish_posts` 控制。
 
 ### 4.2 发布权限
 
@@ -82,7 +85,7 @@ Data adapters
 
 详细字段与关系见 [数据库设计](DATABASE-DESIGN.md)，SQL 参考见 [SQL 设计稿](sql/identity-content-schema-reference.sql)。核心数据域包括：
 
-- `profiles`：Auth 身份的一对一社区资料。
+- `profiles`：稳定业务主体与当前 Auth identity 的可空映射；Auth UUID 不再作为内容主键。
 - `invitations`：一次性邀请 token 摘要、创建者、过期、领取与撤销记录。
 - `community_memberships`：成员资格、加入方式和状态。
 - `member_permissions` / `member_permission_events`：当前能力和不可覆盖的权限变更轨迹。
@@ -104,7 +107,7 @@ Data adapters
 - 邀请明文 token 只在生成/发送时短暂出现；数据库只存 SHA-256 摘要，不记录到日志或分析系统。
 - Supabase `service_role` 或任何可绕过 RLS 的密钥只能保存在受信任服务端，不得放入浏览器或提交到 Git。
 
-### 6.1 受信任写入网关（ADR-T12 待批准）
+### 6.1 受信任写入网关（ADR-T12 安全边界已确认；具体平台待 POC）
 
 跨表事务和高权限动作不能由浏览器直接写表，包括邀请生成/撤销/领取、成员状态变更、权限授予/撤销、community settings 和 taxonomy 管理。若采用 Supabase，候选实现为 Edge Functions + 受限数据库事务/RPC：
 
@@ -139,9 +142,11 @@ Data adapters
 
 ### 6.4 个人资料与隐私
 
-- 成员目录仅返回产品批准的公开 profile 字段；认证手机号/邮箱留在 Auth provider，不直接暴露给成员目录或普通管理员。
-- 在试用前完成隐私告知、数据导出/注销说明、保留期限和安全事件联系流程；法律适用范围与例外由负责人/法律顾问核验。
-- 账号注销与外键行为见 ADR-P08；成员目录可见范围见 ADR-P09。
+- 成员目录白名单：username、display_name、avatar_url、bio、created_at；认证手机号/邮箱不存入 profiles。
+- active members 可查看 active members 的公开资料；为历史文章署名可读取拥有已发布文章的作者最小资料。
+- suspended 成员可读写自己的展示资料，但不能浏览其他成员目录；更新仅限 display_name/avatar_url/bio。
+- 注销后展示“已注销成员”tombstone，清空 avatar/bio，保留必要业务关联；保留期限和法律例外由负责人/法律顾问核验。
+- 在试用前完成隐私告知、数据导出/注销说明、保留期限和安全事件联系流程。
 
 ## 7. Supabase 与环境阻塞
 
@@ -163,7 +168,7 @@ Data adapters
 - 先在隔离环境执行 migration、检查 RLS/grants、生成 TypeScript types，再开发 Cloud Adapter。
 - 新公开 schema 表必须启用 RLS；grant 和 policy 必须同时核对。
 - UPDATE policy 同时包含 `USING` 与 `WITH CHECK`；每个用户可写表必须覆盖 A/B 越权测试。
-- 不使用可由用户编辑的 `user_metadata` 进行授权；避免未经专项安全评审的 `SECURITY DEFINER` 函数。
+- 不使用可由用户编辑的 `user_metadata` 进行授权。唯一获准设计例外是 `public.current_profile_id()`：无参数、仅映射当前 `auth.uid()`、`SECURITY DEFINER`、`SET search_path = ''`、所有对象 schema-qualified、REVOKE PUBLIC/anon 后仅 GRANT authenticated；必须专项安全评审并运行 Supabase Advisors。其他 SECURITY DEFINER 一律另行 ADR。
 - 每个 PR 执行 `npm ci`、`npm test`、`npm run build`、`npm run lint`，报告真实结果。
 
 ## 9. 参考资料
