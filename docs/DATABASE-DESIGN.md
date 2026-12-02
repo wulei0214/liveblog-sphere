@@ -120,15 +120,16 @@ erDiagram
 | `token_hash` | text | SHA-256 十六进制摘要；唯一；64 位小写十六进制；禁止存明文 token |
 | `created_by` | uuid | 引用创建者 profile |
 | `binding_mode` | text | 首期固定 `verified_primary_contact`；不启用 unbound bearer invite |
-| `bound_contact_type` | text | `email/phone`；具体载体依 ADR-T03 |
+| `bound_contact_type` | text | 首期固定为 `email`；仅 pending 邀请非空 |
 | `bound_contact_hash` | text | 规范化已验证主联系方式的 HMAC-SHA-256；pepper 仅在服务端 |
 | `expires_at` | timestamptz | 必填；必须晚于创建时间 |
 | `claimed_by`, `claimed_at` | uuid / timestamptz | 两者同时为空或同时非空；唯一领取者 |
-| `revoked_by`, `revoked_at` | uuid / timestamptz | 撤销者和时间；撤销后不可领取 |
+| `revoked_by`, `revoked_at` | uuid / timestamptz | 撤销者和时间；撤销后不可领取，终态清除 HMAC |
+| `expired_at` | timestamptz | 过期 worker 标记；与 claimed_at/revoked_at 终态互斥 |
 | `note` | text | 可空的内部备注，不放秘密 |
 | `created_at` | timestamptz | 创建时间 |
 
-单次使用由唯一约束和条件更新共同保证；pending 邀请有效期为 7 天，终态后必须清除联系方式 HMAC。领取必须以 `token_hash + claimed_at IS NULL + revoked_at IS NULL + expires_at > now()` 为条件原子更新；并发请求只有一个能获得返回行。
+单次使用由唯一约束和条件更新共同保证；pending 邀请有效期为 7 天，终态后必须清除联系方式 HMAC。领取必须同时要求 claimed_at、revoked_at、expired_at 为空，邮箱 HMAC 与当前已验证邮箱匹配且 expires_at 尚未到期；同一事务清除 HMAC 并标记领取。并发请求只有一个能获得返回行。
 
 ### 4.4 `community_memberships`
 
@@ -258,15 +259,15 @@ SQL 参考稿覆盖以下约束：
 
 ### 6.1 领取顺序
 
-1. 新 Auth 用户由 Before User Created Hook 预检有效邀请；已有 Auth 用户不会触发该 Hook。两条身份路径完成邮箱 OTP 后都调用同一邀请领取入口。
-2. 受信任服务端接收邀请明文 token，只在内存中计算 SHA-256 摘要；日志、URL analytics 和数据库均不记录明文。
-3. 开启数据库事务，对邀请执行条件 UPDATE 并 `RETURNING`。若无返回行，说明不存在、已领取、过期或撤销，整个事务失败。
-4. 可信服务端从当前 JWT 对应的权威 Auth 用户记录取得已验证邮箱；不能信任请求体中的邮箱、profile_id 或 author_id。检查已有 Profile/Auth 映射是否冲突。
-5. 创建 `community_memberships(status='active', join_method='invitation', invitation_id=...)`。
-6. 创建或激活 `member_permissions(permission_code='publish_posts', grant_source='invite_default')`。
-7. 同事务写入 `membership_events` 和 `member_permission_events`。
-8. 被管理员移除的成员凭新邀请重新加入时，复用原 Profile ID 并恢复 Membership；已主动注销并删除/不可逆匿名化的主体不能由旧邀请自动复活。
-9. 提交事务；失败则回滚 invitation claim、membership 和 permission。用户端可安全重试。
+1. 新 Auth 用户由 Before User Created Hook 预检有效邀请；已有 Auth 用户不会触发该 Hook。Hook 不消费邀请、不创建 Membership。
+2. 两条身份路径都必须完成邮箱 OTP 验证，并调用同一可信邀请领取入口。
+3. 可信服务端根据当前 JWT 的 auth.uid() 读取权威 Auth 身份记录和已验证邮箱，不接受请求体提供 email、profile_id、auth_user_id 或 author_id 作为授权依据。
+4. 开启单一 PostgreSQL 事务，查找当前 Auth 用户已绑定的 Profile；若没有则创建稳定 Profile。若是管理员移除过的成员，复用原 Profile ID；已主动注销并完成删除/不可逆匿名化的主体不得由旧邀请自动复活。
+5. 锁定邀请，校验 token hash、binding_mode、邮箱 HMAC、claimed_at/revoked_at/expired_at 均为空且 expires_at 尚未到期。
+6. 条件消费邀请并清除 bound_contact_type/bound_contact_hash；若没有返回行则回滚。
+7. 同一事务创建/恢复 active Membership、更新 directory_visible、授予默认 publish_posts，并写入 invitation_events、membership_events 和 member_permission_events。
+8. 任意步骤失败全部回滚；并发领取同一邀请最多一个成功。仅有 Auth 身份而没有有效 Membership 的用户不能访问社区数据。
+9. 邀请过期 worker、管理员撤销和 HMAC 密钥轮换都必须清除联系方式 HMAC 并写审计；密钥轮换时撤销全部 pending 邀请并要求重新邀请。
 
 ### 6.2 并发与重复请求
 

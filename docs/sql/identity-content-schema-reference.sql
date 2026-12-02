@@ -87,7 +87,7 @@ GRANT EXECUTE ON FUNCTION public.current_profile_id() TO authenticated;
 
 CREATE TABLE IF NOT EXISTS public.invitations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  token_hash text NOT NULL UNIQUE CHECK (length(token_hash) = 64),
+  token_hash text NOT NULL UNIQUE CHECK (length(token_hash) = 64 AND token_hash ~ '^[0-9a-f]{64}'),
   created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   binding_mode text NOT NULL DEFAULT 'verified_primary_contact'
     CHECK (binding_mode = 'verified_primary_contact'),
@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS public.invitations (
     (claimed_at IS NULL AND revoked_at IS NULL AND expired_at IS NULL
       AND bound_contact_type = 'email'
       AND bound_contact_hash IS NOT NULL
-      AND length(bound_contact_hash) = 64)
+      AND length(bound_contact_hash) = 64
+      AND bound_contact_hash ~ '^[0-9a-f]{64}')
     OR
     ((claimed_at IS NOT NULL OR revoked_at IS NOT NULL OR expired_at IS NOT NULL)
       AND bound_contact_type IS NULL
@@ -119,6 +120,7 @@ CREATE TABLE IF NOT EXISTS public.invitations (
   )
 );
 
+CREATE INDEX IF NOT EXISTS invitations_creator_created_idx
   ON public.invitations (created_by, created_at DESC);
 CREATE INDEX IF NOT EXISTS invitations_pending_expiry_idx
   ON public.invitations (expires_at)
@@ -191,7 +193,7 @@ CREATE INDEX IF NOT EXISTS member_permissions_active_lookup_idx
 CREATE TABLE IF NOT EXISTS public.member_permission_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
-  permission_code text NOT NULL CHECK (permission_code IN ('publish_posts', 'manage_members')),
+  permission_code text NOT NULL CHECK (permission_code IN ('publish_posts', 'manage_members', 'moderate_content')),
   action text NOT NULL CHECK (action IN ('granted', 'revoked')),
   grant_source text NOT NULL CHECK (grant_source IN ('invite_default', 'admin_grant', 'qualification', 'owner_setup', 'system')),
   actor_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
