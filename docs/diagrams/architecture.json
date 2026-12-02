@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "LiveBlog Sphere 目标系统架构（V1.1 设计基线）",
+    "locale": "zh-CN",
+    "output": ".archify/diagrams-20261202-183100/architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/wulei0214/liveblog-sphere",
+      "provider": "github",
+      "revision": "92f928275b3e37cc50e7ebaaf3b2dff7aaca7d78"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "member", "type": "external", "label": "社区成员", "sublabel": "浏览器 / 微信内置" },
+    { "id": "spa", "type": "frontend", "label": "React SPA", "sublabel": "Vite + Router", "tag": "不可信边界",
+      "sources": [{ "path": "src/App.tsx", "line": 22 }] },
+    { "id": "edgefn", "type": "security", "label": "Edge Functions", "sublabel": "可信写入网关", "tag": "ADR-T12",
+      "sources": [{ "path": "docs/ARCHITECTURE.md", "line": 100 }] },
+    { "id": "hook", "type": "security", "label": "Before User Created", "sublabel": "Auth Hook 准入预检", "tag": "ADR-T05",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 93 }] },
+    { "id": "auth", "type": "cloud", "label": "Supabase Auth", "sublabel": "邮箱 OTP 6位 / 10分钟", "tag": "身份验证",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 37 }] },
+    { "id": "rpc", "type": "security", "label": "Transaction RPC", "sublabel": "单事务原子提交", "tag": "领取/授权",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 48 }] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "15 表 + RLS + GRANT", "tag": "唯一业务权威",
+      "sources": [{ "path": "docs/sql/identity-content-schema-reference.sql", "line": 1 }] },
+    { "id": "storage", "type": "database", "label": "Storage private", "sublabel": "签名 URL ≤120 秒", "tag": "ADR-T13",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 201 }] },
+    { "id": "smtp", "type": "external", "label": "自定义 SMTP", "sublabel": "SPF / DKIM / DMARC", "tag": "生产必须",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 241 }] },
+    { "id": "pgroonga", "type": "database", "label": "PGroonga 索引", "sublabel": "中文全文检索", "tag": "ADR-T11 POC",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 231 }] },
+    { "id": "owner", "type": "external", "label": "Owner 引导入口", "sublabel": "一次性 Bootstrap", "tag": "ADR-T06",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 73 }] },
+    { "id": "backup", "type": "cloud", "label": "双层备份", "sublabel": "DB + Storage 对象", "tag": "RPO/RTO 24h",
+      "sources": [{ "path": "docs/DECISION-BASELINE-V1.1.md", "line": 250 }] }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "不可信浏览器边界", "wraps": ["member", "spa"], "pad": 16 },
+    { "kind": "region", "label": "Supabase 平台（POC 新加坡 / 对照东京）", "wraps": ["hook", "auth", "edgefn", "rpc", "db", "storage", "pgroonga"], "pad": 22 },
+    { "kind": "security-group", "label": "数据库授权边界 RLS + GRANT", "wraps": ["rpc", "db", "pgroonga"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "member", "to": "spa", "label": "HTTPS", "variant": "emphasis" },
+    { "from": "spa", "to": "auth", "label": "邮箱 OTP", "variant": "security" },
+    { "from": "spa", "to": "edgefn", "label": "JWT 请求", "variant": "emphasis" },
+    { "from": "spa", "to": "storage", "label": "签名 URL 读取", "variant": "security" },
+    { "from": "auth", "to": "hook", "label": "创建前预检", "variant": "security" },
+    { "from": "auth", "to": "smtp", "label": "发送验证码", "variant": "dashed" },
+    { "from": "hook", "to": "db", "label": "校验有效邀请", "variant": "security" },
+    { "from": "edgefn", "to": "rpc", "label": "服务端校验 actor", "variant": "security" },
+    { "from": "rpc", "to": "db", "label": "单事务写入", "variant": "emphasis" },
+    { "from": "db", "to": "pgroonga", "label": "全文索引", "variant": "dashed" },
+    { "from": "owner", "to": "rpc", "label": "一次性初始化", "variant": "security" },
+    { "from": "db", "to": "backup", "label": "每日备份", "variant": "dashed" },
+    { "from": "storage", "to": "backup", "label": "对象同步", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "三层身份分离", "items": ["Auth 身份由 Supabase Auth 管理，邮箱不进入 profiles", "profiles.id 是长期稳定业务主体，auth_user_id 可空可替换", "Membership 表达是否属于社区，与 Auth 记录无关"] },
+    { "dot": "rose", "title": "授权只认数据库", "items": ["RLS 与 GRANT 是最终边界，前端状态不构成授权", "跨表写操作必须经 Edge Function + 单事务 RPC", "current_profile_id() 是唯一 SECURITY DEFINER 例外"] },
+    { "dot": "amber", "title": "待验证闸门", "items": ["POC 项目与 Production 项目必须分离（区域不可原地变更）", "C1 需实测大陆三运营商与 QQ/163/Gmail 邮件送达", "C2 法律复核完成前不得承载真实个人数据"] }
+  ]
+}

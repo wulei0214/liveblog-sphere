@@ -4,6 +4,12 @@
 
 ## [Unreleased] - 2026-12-02
 
+### 架构图与文档可视化
+- 新增 `docs/diagrams/`，基于决策基线 V1.1（提交 `92f9282`）产出五张自包含交互式架构图：系统架构、流程图、时序图、数据流图、生命周期图。
+- 每张图附带可复现的 `.json` 源文件与 `README.md` 索引导读；五图均通过 validate/deliver/check/browser-check 四项自动门禁。
+- 图中标注源码证据并明确说明「描述目标设计、非已实现状态」，避免被误读为安全能力已实测。
+- `.archify/` 生成工作目录与中间回执加入 `.gitignore`，仅成品 HTML 与源 JSON 入库。
+
 ### 文档与产品决策
 - 新增 `DECISION-BASELINE-V1.1.md`，集中记录 2026-12-02 产品/架构决策、POC/法律门槛和实施顺序。
 - 确认 Supabase + 邮箱 OTP 方向；两个历史 ref 均不用于新环境，POC/Production 项目强制分离；新加坡优先 POC、东京对照。
