@@ -4,6 +4,16 @@
 
 ## [Unreleased] - 2026-12-02
 
+### 安全基线修复（依赖与开发服务器）
+修复开发服务器的对外暴露面，并清理可自动修复的依赖漏洞。本次不涉及业务代码。
+
+- `vite.config.ts`：开发服务器由 `host: "::"`（监听全部网络接口）改为默认仅监听本机回环 `localhost`；确需同局域网联调时可设 `VITE_DEV_HOST=0.0.0.0` 显式开启。
+- `vite.config.ts`：新增 `server.fs` 白名单（`allow`）与黑名单（`deny`），显式排除 `.git`、`.env*` 与私钥文件。
+- Vite 由 `5.4.10` 升级至 `5.4.21`，修复 `server.fs.deny` 在 Windows 下被绕过、可通过 `/.git/config` 读取仓库元数据的路径穿越问题。
+- `typescript-eslint` 由 `8.11.0` 升级至 `8.74.0`，修复其在 ESLint 9.39.5 下加载 `no-unused-expressions` 规则抛错导致 lint 崩溃的问题。
+- 验证：`npm audit` 漏洞由 32 个（1 critical / 18 high / 9 moderate / 4 low）降至 10 个（0 critical / 3 high / 7 moderate）；实测 `/.git/config`、`/.git/HEAD`、`/../../.git/config` 均返回 403，8080 端口仅绑定 `::1`；`npm test` 13/13、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+- 剩余 `vite` 5→8、`react-router-dom` 6→7、`zod` 3→4 的 high 级漏洞均需 major 升级，留待开发阶段处理。
+
 ### 架构图与文档可视化
 - 新增 `docs/diagrams/`，基于决策基线 V1.1（提交 `92f9282`）产出五张自包含交互式架构图：系统架构、流程图、时序图、数据流图、生命周期图。
 - 每张图附带可复现的 `.json` 源文件与 `README.md` 索引导读；五图均通过 validate/deliver/check/browser-check 四项自动门禁。
