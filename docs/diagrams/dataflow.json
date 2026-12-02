@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "内容可见性数据流与授权边界",
+    "locale": "zh-CN",
+    "output": ".archify/diagrams-20261202-183100/dataflow.html",
+    "quality_profile": "showcase"
+  },
+  "stages": [
+    { "label": "作者写入" },
+    { "label": "授权校验" },
+    { "label": "持久化" },
+    { "label": "读者检索" },
+    { "label": "交付呈现" }
+  ],
+  "nodes": [
+    { "id": "markdown", "type": "frontend", "label": "Markdown 正文", "sublabel": "唯一事实源", "stage": 0, "row": 0, "tag": "不含外链图" },
+    { "id": "media", "type": "frontend", "label": "站内图片", "sublabel": "先上传再引用", "stage": 0, "row": 2, "tag": "≤10 MB" },
+    { "id": "publish_guard", "type": "security", "label": "publish_posts 校验", "sublabel": "active member", "stage": 1, "row": 0, "tag": "不信任前端" },
+    { "id": "visibility", "type": "security", "label": "可见性约束", "sublabel": "默认 members", "stage": 1, "row": 2, "tag": "public 关闭" },
+    { "id": "posts", "type": "database", "label": "posts + revisions", "sublabel": "软删 30 天", "stage": 2, "row": 0, "tag": "留 20 版" },
+    { "id": "objects", "type": "database", "label": "Storage 对象", "sublabel": "private bucket", "stage": 2, "row": 2, "tag": "只存路径" },
+    { "id": "audit", "type": "database", "label": "审计事件", "sublabel": "只追加", "stage": 2, "row": 3, "tag": "不可覆盖" },
+    { "id": "rls", "type": "security", "label": "RLS + GRANT", "sublabel": "按 membership 判定", "stage": 3, "row": 0, "tag": "最终边界" },
+    { "id": "search", "type": "backend", "label": "PGroonga 检索", "sublabel": "中文全文", "stage": 3, "row": 2, "tag": "受 RLS 约束" },
+    { "id": "feed", "type": "frontend", "label": "成员内容流", "sublabel": "仅 active 可见", "stage": 4, "row": 0, "tag": "草稿不进流" },
+    { "id": "signed", "type": "cloud", "label": "签名 URL", "sublabel": "≤120 秒有效", "stage": 4, "row": 2, "tag": "bearer 凭据" },
+    { "id": "outsider", "type": "external", "label": "非成员请求", "sublabel": "anon / 未入会", "stage": 4, "row": 3, "tag": "一律拒绝" }
+  ],
+  "flows": [
+    { "id": "md-write", "from": "markdown", "to": "publish_guard", "label": "提交草稿", "classification": "作者内容", "variant": "emphasis" },
+    { "id": "media-write", "from": "media", "to": "visibility", "label": "上传对象", "classification": "私有媒体", "variant": "default" },
+    { "id": "guard-posts", "from": "publish_guard", "to": "posts", "label": "通过后落库", "classification": "已授权写入", "variant": "emphasis" },
+    { "id": "vis-objects", "from": "visibility", "to": "objects", "label": "对象路径", "classification": "非公开 URL", "variant": "security" },
+    { "id": "posts-audit", "from": "posts", "to": "audit", "label": "状态与权限变更", "classification": "审计轨迹", "variant": "dashed" },
+    { "id": "posts-rls", "from": "posts", "to": "rls", "label": "候选行", "classification": "未过滤结果", "variant": "default" },
+    { "id": "objects-rls", "from": "objects", "to": "rls", "label": "对象归属", "classification": "可见性核对", "variant": "security" },
+    { "id": "rls-search", "from": "rls", "to": "search", "label": "授权后语料", "classification": "排除草稿与隐藏", "variant": "security" },
+    { "id": "rls-feed", "from": "rls", "to": "feed", "label": "可见已发布", "classification": "成员内容", "variant": "emphasis" },
+    { "id": "search-feed", "from": "search", "to": "feed", "label": "命中结果", "classification": "检索排序", "variant": "default" },
+    { "id": "rls-signed", "from": "rls", "to": "signed", "label": "授权后签发", "classification": "短时凭据", "variant": "security" },
+    { "id": "rls-outsider", "from": "rls", "to": "outsider", "label": "无 membership", "classification": "拒绝访问", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "写入侧的两道闸门", "items": ["写文章必须先具备 publish_posts 且为 active member", "可见性默认 members，public 在开关关闭时被数据库拒绝", "正文以 Markdown 为唯一事实源，摘要为派生内容"] },
+    { "dot": "rose", "title": "读取侧只有一个出口", "items": ["所有读取路径最终都经过 RLS + GRANT", "搜索不能成为草稿或隐藏内容的旁路", "非成员与 anon 无任何业务表授权"] },
+    { "dot": "amber", "title": "媒体与审计的独立约束", "items": ["图片只存对象路径，绝不用永久公开 URL", "签名 URL 是短期 bearer 凭据，不写库不入日志", "审计事件只追加，不被修订清理任务影响"] }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "社区成员生命周期（含邀请、暂停、注销）",
+    "locale": "zh-CN",
+    "output": ".archify/diagrams-20261202-183100/lifecycle.html",
+    "quality_profile": "showcase"
+  },
+  "mainPath": ["anonymous", "invited", "verified", "active", "suspended"],
+  "states": [
+    { "id": "anonymous", "type": "start", "label": "匿名访问者", "sublabel": "无 Auth、无邀请", "tag": "无任何访问权", "step": "01" },
+    { "id": "invited", "type": "waiting", "label": "已发邀请", "sublabel": "7 天有效", "tag": "pending HMAC", "step": "02" },
+    { "id": "verified", "type": "active", "label": "邮箱已验证", "sublabel": "Auth 已建立", "tag": "仍非成员", "step": "03" },
+    { "id": "active", "type": "success", "label": "有效成员 active", "sublabel": "Profile + publish_posts", "tag": "可读写成员区", "step": "04" },
+    { "id": "suspended", "type": "waiting", "label": "暂停 suspended", "sublabel": "失去成员区", "tag": "内容仍对其他成员可见", "step": "05" },
+    { "id": "no_invite", "type": "failure", "label": "无有效邀请", "sublabel": "Hook 拒绝创建身份" },
+    { "id": "expired", "type": "failure", "label": "邀请失效", "sublabel": "过期 / 撤销 / 已领" },
+    { "id": "auth_only", "type": "neutral", "label": "仅有 Auth 记录", "sublabel": "未领取邀请", "tag": "不可读成员内容" },
+    { "id": "removed", "type": "failure", "label": "移除 removed", "sublabel": "失去全部成员权", "tag": "可凭新邀请回归" },
+    { "id": "reactivated", "type": "success", "label": "恢复 active", "sublabel": "复用原 Profile ID", "tag": "文章草稿自动恢复" },
+    { "id": "deleted", "type": "neutral", "label": "已注销", "sublabel": "内容删除或不可逆匿名", "tag": "auth_user_id 置空" }
+  ],
+  "transitions": [
+    { "id": "anon-invited", "from": "anonymous", "to": "invited", "label": "发邀请" },
+    { "id": "invited-verified", "from": "invited", "to": "verified", "label": "预检 + OTP" },
+    { "id": "verified-active", "from": "verified", "to": "active", "label": "领取提交", "variant": "emphasis" },
+    { "id": "active-suspended", "from": "active", "to": "suspended", "label": "暂停", "variant": "security" },
+    { "id": "suspended-reactivated", "from": "suspended", "to": "reactivated", "label": "恢复成员资格", "variant": "emphasis" },
+    { "id": "reactivated-active", "from": "reactivated", "to": "active", "label": "继续使用" },
+    { "id": "active-removed", "from": "active", "to": "removed", "label": "管理员移除", "variant": "security" },
+    { "id": "suspended-removed", "from": "suspended", "to": "removed", "label": "直接移除", "variant": "security" },
+    { "id": "removed-reactivated", "from": "removed", "to": "reactivated", "label": "凭新邀请回归", "variant": "dashed" },
+    { "id": "active-deleted", "from": "active", "to": "deleted", "label": "用户主动注销", "variant": "security" },
+    { "id": "invited-expired", "from": "invited", "to": "expired", "label": "过期或撤销", "variant": "dashed" },
+    { "id": "invited-no_invite", "from": "invited", "to": "no_invite", "label": "邮箱不匹配", "variant": "security" },
+    { "id": "no_invite-auth_only", "from": "no_invite", "to": "auth_only", "label": "身份未创建" },
+    { "id": "auth_only-active", "from": "auth_only", "to": "active", "label": "补领有效邀请", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "三个身份概念不可混同", "items": ["Auth 记录只证明邮箱控制权，不代表社区成员", "Profile 是稳定业务主体，可长期保留", "Membership 的 active 才是访问成员区的前提"] },
+    { "dot": "rose", "title": "暂停与移除不是注销", "items": ["暂停/移除是社区管理措施，已发布文章仍对其他成员可见", "作者暂停期间失去本人草稿访问，恢复后自动恢复", "主动注销是个人信息删除请求，走删除或不可逆匿名流程"] },
+    { "dot": "amber", "title": "回归与不可逆", "items": ["被移除成员可凭新邀请复用原 Profile ID", "已不可逆匿名的 Profile 不得由旧邀请复活", "Auth 删除只解除 auth_user_id 映射，不级联删除业务内容"] }
+  ]
+}

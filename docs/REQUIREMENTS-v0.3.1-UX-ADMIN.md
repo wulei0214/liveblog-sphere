@@ -1,3 +1,7 @@
+> **历史版本说明（2026-11-30）**：本文档仅记录 v0.3.1 本地演示版的体验修复需求，不再作为当前产品权限、文章可见性、注册或数据库设计依据。当前规则以 [PRODUCT-REQUIREMENTS.md](PRODUCT-REQUIREMENTS.md)、[DECISION-LOG.md](DECISION-LOG.md)、[ARCHITECTURE.md](ARCHITECTURE.md) 和 [DATABASE-DESIGN.md](DATABASE-DESIGN.md) 为准。本文中的旧角色和公开展示假设不得直接用于正式云端实现。
+
+---
+
 # LiveBlog Sphere v0.3.1 产品体验修复与后台管理重构需求说明书
 
 - 文档版本：1.0.0
