@@ -1,96 +1,95 @@
 # LiveBlog Sphere 后续开发任务清单
 
-- 版本：1.1.0
-- 日期：2026-11-30
-- 依据：[PRD](PRODUCT-REQUIREMENTS.md)、[架构](ARCHITECTURE.md)、[数据库设计](DATABASE-DESIGN.md)、[ADR](DECISION-LOG.md)
-- 当前状态：仅形成正式开发基线；以下开发任务尚未开始
+- 版本：1.2.0
+- 日期：2026-12-02
+- 依据：PRD、ARCHITECTURE、DATABASE-DESIGN、SECURITY-THREAT-MODEL、DECISION-LOG、DECISION-BASELINE-V1.1
+- 状态：正式决策基线已形成；下列实施任务尚未据此宣称完成
 
-## 0. 执行规则
+## 0. 强制执行规则
 
-- 每个任务按依赖顺序执行；未满足阻塞项不得进入云端写操作。
-- 业务实现前先盘点当前 main，不得按文档中的目标结构盲目重写已有模块。
-- 数据迁移必须可回滚、可重复验证；不覆盖原始 localStorage 数据。
-- 每个权限功能必须至少包含允许用例和拒绝用例。
-- 任何 SQL 设计都必须转换为版本化 migration，在隔离环境执行和验证；本仓库 `docs/sql/` 下的脚本不是 migration。
+- 所有正式开发以执行时最新 main SHA 为基线；PR #5 完成验收并合并后，重新读取 main HEAD。
+- PR 分支是交付渠道；main 是唯一正式、最新、完整开发基线。所有正式 PR 最终合并回 main。
+- POC 与 Production 必须使用独立 Supabase 项目；POC 只使用合成数据。未获单独授权不得创建或连接云端项目。
+- C1/C2、Production 项目/区域和法律闸门未满足前，不承载真实个人数据，不执行生产 migration。
+- 本地 adapter 只能验证领域状态、Repository 接口和功能契约；不得模拟或宣称安全邀请消费、并发原子性、RLS、跨用户隔离或成员暂停后的服务端访问封锁。
+- 每个权限功能必须包含允许和拒绝用例；未实际运行的测试不得标记通过。
+- 数据迁移必须备份、预览、幂等、可重试；不得自动清空、覆盖或静默替换 localStorage。
+- docs/sql 下文件是设计/验证参考，不是 migration；所有 DDL 必须转换为版本化 migration 并在隔离环境验证。
+- 不虚构开发人员、工期或日历日期。
 
-## 1.1 负责人/执行角色约定
-
-为避免阻塞项无人推进，任务负责人先按角色分配（不虚构个人姓名和日历期限）：
-
-- BASE-01、BASE-02：项目负责人签字；技术负责人提供证据。
-- BASE-03：项目负责人 + 技术负责人。
-- BASE-04：技术负责人。
-- CORE/INV/MEMBER/PERM：应用技术负责人/开发。
-- DB-01~DB-10：数据库负责人/后端开发；安全负责人专项审查 current_profile_id；测试负责人负责正反例。
-- PILOT-01：项目负责人、技术负责人和隐私/法律顾问共同签署。
-- 各任务在开发排期时补充实际承接人和目标日期；未有人员/资源承诺前，不填估算或虚构日期。
-
-## 1. 阻塞性基线任务
+## 1. 基线、平台 POC 与治理
 
 | ID | 任务 | 交付 | 验收/阻塞 | 状态 |
 |---|---|---|---|---|
-| BASE-01 | 核实 Supabase 项目 ref | 项目归属、用途、区域、数据是否可丢弃/需保留的书面核查 | 必须解决 `wkywjpjfhpyxffsmmgka` 与 `ppdgfbixivvdpxjhfuva` 冲突；负责人签字前禁止连接/写入 | BLOCKED |
-| BASE-02 | 确认认证方式 | 手机/邮箱/组合方案及账号恢复、验证码/邮件成本、安全限制 | 登录方式未批前不得实现生产 Auth | BLOCKED |
-| BASE-03 | 确认后端和部署区域 | Supabase/其他候选比较、目标用户真实网络 POC、成本和备份恢复方案 | 没有服务器不是直接购买云资源的授权 | BLOCKED |
-| BASE-04 | 盘点当前代码基线 | User/Post 类型、Repository、路由、实验功能、测试/CI 现状矩阵 | 以执行时最新 main 为准；记录实际 SHA | NOT STARTED |
-| BASE-05 | 安全基线与滥用防护设计 | Threat Model、邀请/OTP/评论/收藏/管理员邀请速率限制配置 | 试用前完成限流、告警、敏感字段脱敏方案；见 SECURITY-THREAT-MODEL.md | NOT STARTED |
+| BASE-01 | Supabase 项目治理 | 不使用两个历史 ref；POC/Production 项目隔离方案 | POC 创建须单独授权；Production 项目在 C1/C2 后另建 | DECIDED / POC_PENDING |
+| BASE-02 | 认证方式 | 邮箱 OTP + 账号恢复配置 | 6 位、10 分钟；邮箱 60 秒间隔、应用层每小时最多 5 次；与 Auth/SMTP 限流叠加测试 | DECIDED / POC_PENDING |
+| BASE-03 | 后端平台 | Supabase Auth/Postgres/Storage/Edge Functions + transaction RPC | C1 验证平台能力；C2 通过前不接真实个人数据 | DECIDED / POC_PENDING |
+| BASE-04 | 当前代码基线盘点 | User/Post 定义及引用、Repository、依赖注入、AuthContext、select、路由、实验模块、测试/CI 矩阵 | 以执行时最新 main SHA 为准，记录文件路径、调用方和证据 | NOT STARTED |
+| BASE-05 | 安全基线和滥用防护 | 威胁模型、限流、日志脱敏、密钥/告警规则 | 应用、Auth、SMTP 限制联合验证 | NOT STARTED |
+| C1-01 | 区域/Auth/邮件 POC | 新加坡优先、东京对照；大陆三运营商；OTP；Hook；微信 fragment/手动码；Storage | 独立 POC 项目、合成数据；测试可复现 | NOT STARTED |
+| C1-02 | PGroonga POC | 扩展可用性、中文/混合语料质量、索引更新和 RLS 搜索隔离报告 | 目标计划/区域支持；不得搜索泄露草稿/隐藏内容 | NOT STARTED |
+| C2-01 | 合规和数据治理审查 | 数据流、境外接收方、备份目的地、注销/匿名化、日志保留意见 | 法律顾问书面审查；真实个人数据前必须通过 | NOT STARTED |
 
-## 2. 本地领域模型与邀请制内核
-
-| ID | 任务 | 交付 | 验收标准 | 依赖 |
-|---|---|---|---|---|
-| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite 类型 | 不再继续复制多套 User/Post 权威模型；DTO 与领域模型分离 | BASE-04 |
-| CORE-02 | Repository 契约 | auth/member/invitation/post/comment/favorite 的显式接口 | 页面不直接读写 localStorage；本地适配器行为符合契约 | CORE-01 |
-| INV-01 | 单次邀请生命周期 | 生成、摘要存储、过期、撤销、使用状态 | 不存明文 token；相同凭证并发只能一人成功；失效邀请不能入会 | CORE-01 |
-| MEMBER-01 | 成员资格 | active/suspended/removed 与 join_method | 首期仅邀请加入；未入会用户不能访问 members 内容 | CORE-01, INV-01 |
-| PERM-01 | 发布权限 | `publish_posts` 当前状态及权限事件 | 邀请加入默认授予；管理员可授权/撤销；无权限时所有写接口拒绝 | MEMBER-01 |
-| PERM-02 | 未来注册模式兼容 | 注册模式和授权来源模型 | 当前模式 invite_only；未来 self_registration 用户默认无 publish_posts；只保留扩展点，不实现任务成就 | PERM-01 |
-
-## 3. PostgreSQL/Supabase 数据库实施
-
-> 只有 BASE-01/02/03 完成并经负责人批准后，才能开始下列任务。
+## 2. 本地领域模型与 Repository
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| DB-01 | 生成 migration | profiles（稳定业务 ID + auth_user_id 映射）、invitations、memberships、permissions、events、settings | migration 可在空白隔离项目按序执行；仅 profiles.auth_user_id 引用 auth.users，使用 ON DELETE SET NULL + 非 NULL 唯一索引 | BASE-01/02/03 |
-| DB-02 | 核心内容表 | posts、post_revisions、categories、tags、post_tags、comments、favorites | 外键、唯一约束、删除行为与本设计一致 | DB-01 |
-| DB-03 | 邀请领取事务 | 验证 Auth 主联系方式、解析/创建 profile、条件更新 invite、创建 membership、默认授予 publish_posts | 只接受 verified_primary_contact；HMAC 匹配；全流程事务原子；profile/auth 映射和权限审计一致；并发只有一个成功 | DB-01, INV-02 |
-| DB-04 | RLS / grants | 每个暴露表的 RLS、最小 grants、current_profile_id() 身份桥接 | 全部业务策略使用 profile ID；A/B 用户隔离；无发布权不能写；profile 仅公开列可读、有限列可更新；匿名无业务访问 | DB-01/02/DB-09 |
-| DB-05 | 数据库自动化测试 | 隔离 PostgreSQL RLS 集成测试、列权限交互测试及身份矩阵报告 | anon、无 membership、active reader、publisher、manage_members-only、suspended、removed、Owner 的正反向案例通过；E/F 对 INSERT post_revisions、INSERT post_tags、DELETE post_tags 均拒绝；恢复 active 后按权限恢复；验证 authenticated 可读取批准的 profiles 目录字段但无 directory_visible 列权限，且 RLS 引用该列时查询仍正常；不得以授予内部列权限绕过失败 | DB-03/04/DB-10 |
-| DB-06 | 类型生成 | 数据库 schema 对应 TS types | `src/integrations/supabase/types.ts` 不再人工保留旧版结构；有生成记录 | DB-02/04 |
-| DB-07 | 邀请事件审计 | invitation_events 与创建/领取/撤销事务联动 | 所有邀请状态变化追加审计；事件 actor/subject 使用 profile ID；事件不可由客户端 UPDATE/DELETE | DB-01/03 |
-| DB-08 | 账号注销/外键策略实施 | 稳定 profile tombstone、Auth identity unlink、权限/成员撤销和注销事务 | 按已确认 ADR-P08 实施；先提交 profile tombstone + membership/permission 撤销事务，再调用 Auth Admin API；Auth API 失败可重试且业务访问持续拒绝；Auth 删除只令 auth_user_id=NULL；文章/评论/修订/审计仍引用 profile；匿名化字段与内容保留测试通过 | DB-01/02/04 |
-| DB-09 | current_profile_id() 安全专项 | SECURITY DEFINER 函数、ACL、search_path、函数所有者与 RLS 调用审查 | 无参数；只映射当前 auth.uid()；SET search_path=''; 全对象 schema-qualified；REVOKE PUBLIC/anon；仅 GRANT authenticated；运行 Supabase Advisors；验证调用者只能得到自身 profile ID | DB-01 |
-| DB-10 | profile 列级权限与目录投影 | Data API profile SELECT/UPDATE grants、RLS 与 directory_visible 同步 | authenticated 只能 SELECT 批准的公开字段；只能 UPDATE display_name/avatar_url/bio；不能读取/修改 auth_user_id、匿名化字段和 directory_visible；成员状态变更必须在同一事务同步投影 | DB-01/DB-04 |
+| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite | 唯一领域定义；DTO/数据库 Row 分离；不删除未盘点调用方 | BASE-04 |
+| CORE-01A | Repository 依赖注入 | createPostRepository(storage) 等显式依赖 | Repository 不再直接捕获全局 localStorage；可注入隔离存储，不引入通用 ORM | CORE-01 |
+| DB-10A | 客户端列权限静态兼容性 | 全仓 Supabase .select('*') 清查和显式字段白名单 | 重点核对 AuthContext.tsx 两处已知调用（旧审查位置 L41/L103，以执行时文件为准）；所有受列级 GRANT 影响查询改为显式列；必须先于 CORE-02 | CORE-01；必须早于 CORE-02 |
+| CORE-02 | Repository 契约 | auth/member/invitation/post/comment/favorite 显式接口、本地 adapter、contract tests | 各 adapter 实现同一契约；本地测试只证明接口/功能行为，不证明安全属性 | CORE-01A, DB-10A |
+| INV-01 | 邀请领域状态机 | pending/claimed/revoked/expired 状态表示和 Repository 契约 | 本地仅验证状态、输入输出、错误类型和可预测状态转换；不做客户端安全凭证，不模拟并发消费安全 | CORE-01, CORE-02 |
+| MEMBER-01 | 成员领域状态 | active/suspended/removed 与 join_method | 本地只验证类型与应用展示状态；不声称暂停/移除已封锁服务端访问 | CORE-01, CORE-02 |
+| PERM-01 | 权限领域模型 | publish_posts、manage_members、moderate_content | 本地仅验证展示和应用层纯函数；真实授权依赖数据库 RLS/GRANT/可信端 | CORE-01, CORE-02 |
+| TAX-01 | 一级 taxonomy seed 策略 | 分类 seed、多标签引用和管理边界 | 首期一级分类；普通成员只读/关联现有 taxonomy；不开放客户端 taxonomy 写入 | CORE-01 |
 
-## 3.1 Taxonomy 管理任务
+## 3. PostgreSQL/Supabase 数据库与安全实施
+
+> 只有 C1/C2 完成、Production 区域/项目获批后，才开始真实云端实施。初始 migration 与安全测试先在隔离数据库运行。
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| TAX-01 | 分类/标签维护写入路径 | 受控 seed migrations；后续如需管理 UI，定义独立 `manage_taxonomy` 能力和受信任操作 | 普通成员只能读和关联现有 taxonomy；不得直接获得 categories/tags 表写权限；新增/改名/停用有审计和去重 | BASE-04、ADR-T12 |
+| DB-01 | 核心身份 migration | profiles、invitations、memberships、permissions、events、settings | profiles.id 稳定；仅 profiles.auth_user_id 引用 auth.users，ON DELETE SET NULL；最小 grants | BASE-01/02/03, C1-01, C2-01 |
+| DB-02 | 内容/媒体/治理表 | posts、revisions、categories、tags、post_tags、comments、favorites、post_media、moderation events/appeals | 一级分类；20 份修订；moderate_content；媒体/治理事件与审计关系完整 | DB-01 |
+| DB-03 | 邀请领取事务 | 新 Auth 与已有 Auth 共用 claim transaction；移除成员重邀恢复 Profile | Hook 仅预检新用户；已有 Auth 路径不依赖 Hook；两者均校验当前会话、Auth 已验证邮箱、pending HMAC；Profile 映射无冲突；并发最多一个成功；Auth-only 用户无任何成员区访问 | DB-01 |
+| DB-04 | RLS / GRANT | policies、最小 grants、current_profile_id | A/B 隔离；无 membership/Auth-only 拒绝；无发布权拒绝；moderate_content 独立授权；管理员不能读他人私人收藏 | DB-01/02 |
+| DB-05 | 真实 PostgreSQL 集成测试 | RLS/GRANT/列权限/身份矩阵/并发报告 | 真实测试 directory_visible 无客户端列权限但被 policy 引用时能否运行；失败必须重设计，不能授予内部列；覆盖 anon、Auth-only、reader、publisher、manage_members-only、moderator、suspended、removed、Owner | DB-03/04 |
+| DB-06 | 类型生成 | 目标 schema 对应 TypeScript types | 从已验证 schema 生成，记录生成工具/版本；不手工维持重复旧结构 | DB-02/04 |
+| DB-07 | 邀请生命周期审计 | 创建/领取/撤销/过期/HMAC 轮换事件 | 不保存明文 token/contact；终态清除 HMAC；状态变化与审计同事务 | DB-01/03 |
+| DB-08 | 注销删除/匿名保留 | 默认删除、可选匿名保留、Auth unlink、幂等重试 | 两种选择明示；法律审查通过；会话撤销和业务访问封锁先发生；匿名保留无回查映射 | DB-01/02/04, C2-01 |
+| DB-09 | current_profile_id 专项 | SECURITY DEFINER owner/ACL/search_path/Advisors | 无参数，只映射当前 auth.uid；拒绝 PUBLIC/anon；仅 authenticated；真实正反测试通过 | DB-01/05 |
+| DB-10B | 真实列级 GRANT | profiles 公开列 SELECT、有限列 UPDATE | 仅批准字段可读写；与 DB-10A 查询一致；禁止开放 directory_visible 等内部列 | DB-01/04/05 |
+| DB-11 | Owner、moderation 和通知 | Owner Bootstrap/带外恢复手册、内容治理通知/申诉/outbox | Bootstrap 只执行一次；恢复演练；隐藏通知、理由、申诉和恢复审计完整且可重试 | DB-01/02/04 |
+| STORAGE-01 | 私有对象存储 | private buckets、Storage RLS、post_media | 普通签名 URL 120 秒、敏感 60 秒，最长 120 秒；上传大小/MIME/归属校验 | DB-02/04, C1-01 |
+| SEARCH-01 | PGroonga 生产接入 | extension migration、查询接口、索引 | C1-02 通过；搜索结果与 RLS 一致；草稿/隐藏内容不泄漏 | DB-02/04, C1-02 |
 
 ## 4. 内容功能云端化
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| CONTENT-01 | 文章 CRUD 与可见性 | draft/published/archived，members 默认，public 关闭 | 读取列表/详情/搜索都执行同一权限；草稿仅 active 作者可见 | DB-02/04 |
-| MEMBER-02 | 暂停/移除/恢复内容访问 | 成员状态变更、directory_visible 同步、历史文章与草稿访问策略 | 移除作者已发布文章仍对其他 active members 可见；作者失去成员区访问；草稿仅保留不开放；恢复 active 后本人文章/草稿/修订自动恢复；directory_visible 与 membership 状态事务一致 | DB-04, ADR-P07 |
-| CONTENT-02 | 版本历史和自动保存 | revision 快照、恢复新版本、保存状态 | 不静默丢失草稿；修订恢复生成新版本；保留策略由审批确认 | CONTENT-01 |
-| CONTENT-03 | 分类/标签 | categories/tags/post_tags | 不使用 tags 数组作为正式关系源 | DB-02 |
-| COMMENT-01 | 评论与一级回复 | comments.parent_id | 回复属于同一 post；数据库/服务端阻止二级以上嵌套 | DB-02/04 |
-| FAVORITE-01 | 收藏 | favorites 关联表 | user_id + post_id 唯一；仅本人读取；管理员无越权读权限 | DB-02/04 |
-| UI-01 | 页面权限和反馈 | 创建/编辑入口、权限不足提示、成员可见提示 | UI 只是用户体验；接口/RLS 负责真实授权 | CONTENT-01, PERM-01 |
+| CONTENT-01 | 文章 CRUD 与可见性 | draft/published/archived，members 默认 | 列表/详情/搜索共用权限；草稿仅作者可见 | DB-02/04/05 |
+| MEMBER-02 | 暂停/移除/恢复 | Membership 状态、directory_visible、历史内容规则 | 移除作者已发布文章对其他 active members 保持可见；作者失去访问；恢复后本人访问恢复 | DB-04, ADR-P07 |
+| CONTENT-02 | 修订/自动保存 | 最近 20 份历史快照、恢复新版本 | 超过 20 份清理最旧普通版本；恢复不覆盖旧快照 | CONTENT-01 |
+| CONTENT-03 | 分类/标签 | 一级分类、多标签 | 不支持 category parent tree；标签用关系表 | DB-02, TAX-01 |
+| CONTENT-04 | 内容治理 | hide/restore、通知作者、申诉 | moderator 独立权限；原因透明；申诉/恢复事件追加记录 | DB-02/11 |
+| MEDIA-01 | 正文图片/封面 | 上传、引用、私有展示、外链处理 | 图片 10 MB；无任意外链自动加载；历史外链逐项确认，不做任意 URL 抓取 | STORAGE-01 |
+| COMMENT-01 | 评论/一级回复 | comments.parent_id | 同文章、最多一级；限流与软删除策略正确 | DB-02/04 |
+| FAVORITE-01 | 私人收藏 | favorites 关系表 | 仅本人读取；管理员无越权查询 | DB-02/04 |
+| SEARCH-02 | 文章搜索 | PGroonga 标题/正文查询 | 只返回调用者可见文章；不泄露草稿/隐藏内容 | SEARCH-01 |
+| UI-01 | 页面权限与反馈 | 登录、入会、权限不足、内容隐藏反馈 | UI 仅提示；API/RLS 负责安全授权 | CORE-02, CONTENT-01/04 |
 
-## 5. 迁移、试用与后续开放
+## 5. 本地数据迁移、备份与试用
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| MIG-01 | 本地数据导出/备份 | 用户可下载本地 JSON/Markdown 备份 | 原始数据不被覆盖，能核对记录数 | CONTENT-01 |
-| MIG-02 | 幂等导入 | 导入预览、去重、逐条错误报告、结果核对 | 重复执行不重复导入；失败可重试；成功前保留本地副本 | MIG-01 |
-| PILOT-01 | 邀请制试用 | 有限成员真实网络试用与问题台账 | 成员读写隔离、备份恢复、邀请撤销、权限撤销、私有 Storage、速率限制、隐私告知/数据导出注销流程和 RLS 安全矩阵均通过；法律审查留档 | DB-05, CONTENT-01, COMMENT-01, FAVORITE-01, BASE-05 |
-| OPEN-01 | 开放注册评估 | 新 PRD/ADR、反滥用和用户验证方案 | 负责人批准后方可开发；注册用户初始无 publish_posts | PILOT-01 |
-| OPEN-02 | 发布资格/任务机制 | 资格条件、申请、人工审核、审计 | 资格规则有负责人批准；首版优先人工批准，不自动用积分决定 | OPEN-01 |
+| MIG-01 | 本地数据导出/备份 | 用户主动下载 JSON/Markdown | 每个浏览器环境独立导出；原始 localStorage 不自动清空/覆盖 | CORE-02 |
+| MIG-02 | 幂等导入 | 预览、冲突报告、逐条错误、幂等导入 | 默认 draft；scheduled→draft 并保留原计划时间；失败可重试；保留原始副本 | MIG-01, CONTENT-01 |
+| MIG-03 | 历史外链图片清理 | Markdown 外链图片扫描与处理报告 | 每条由作者确认；不自动抓取任意 URL；迁移后不自动请求未知外链 | MIG-01 |
+| BACKUP-01 | DB + Storage 双备份 | 每日 DB 逻辑备份与文件对象同步 | 加密、独立凭据、对象 path/size/hash 清单；目的地跨境合规已评估 | DB-02, STORAGE-01, C2-01 |
+| BACKUP-02 | 联合恢复演练 | 实际恢复报告 | 数据库和 Storage 同一恢复点恢复；RPO/RTO 各不超过 24 小时实测；每季度演练、每月校验 | BACKUP-01 |
+| PILOT-01 | 邀请制试用 | 有限成员真实网络试用 | C1/C2、DB-05、邮件运营、联合备份恢复、注销/申诉、隐私告知均通过并签署 | DB-05, CONTENT-01/04, BACKUP-02 |
+| OPEN-01 | 开放注册评估 | 独立 PRD/ADR | 负责人另行批准；新用户默认没有 publish_posts | PILOT-01 |
 
 ## 6. 开发交付模板
 
-每个任务 PR 必须包含：需求/ADR 编号、执行前 main SHA、影响文件、数据库迁移号、数据回滚方案、RLS 权限矩阵、测试命令与真实输出、未完成事项、风险及本地复现步骤。没有真实运行的测试不能写通过。
+每个任务 PR 必须包含：需求/ADR 编号、执行前 main SHA、影响文件、migration 编号、回滚方案、RLS 权限矩阵、真实测试命令与输出、CI 链接、未完成事项、风险和复现步骤。没有真实运行的测试不得写通过；文档/SQL 参考稿不得声称云端功能已完成。
