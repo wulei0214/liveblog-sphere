@@ -78,20 +78,122 @@ WHERE table_schema = 'public' AND table_name = 'profiles'
 
 -- Expected: zero rows. Auth credentials remain in the Auth provider.
 
--- 8. Invitation integrity and verified-contact binding.
-SELECT id, binding_mode, bound_contact_type
+-- 8. Invitation integrity and verified-contact binding. V1.1 keeps HMAC only while pending.
+SELECT id, binding_mode, bound_contact_type, claimed_at, revoked_at, expired_at
 FROM public.invitations
-WHERE (claimed_at IS NOT NULL AND revoked_at IS NOT NULL)
+WHERE num_nonnulls(claimed_at, revoked_at, expired_at) > 1
    OR ((claimed_by IS NULL) <> (claimed_at IS NULL))
    OR ((revoked_by IS NULL) <> (revoked_at IS NULL))
    OR (binding_mode = 'verified_primary_contact'
-       AND (bound_contact_type IS NULL OR bound_contact_hash IS NULL
-            OR bound_contact_hash !~ '^[0-9a-f]{64}$'))
+       AND ((claimed_at IS NULL AND revoked_at IS NULL AND expired_at IS NULL
+             AND (bound_contact_type <> 'email' OR bound_contact_hash IS NULL
+                  OR bound_contact_hash !~ '^[0-9a-f]{64}
+
+-- 9. Membership/invitation integrity. Both claimed_by and membership.user_id are profile IDs.
+SELECT m.user_id, m.invitation_id, i.claimed_by
+FROM public.community_memberships AS m
+LEFT JOIN public.invitations AS i ON i.id = m.invitation_id
+WHERE (m.join_method = 'invitation'
+       AND (i.id IS NULL OR i.claimed_by IS DISTINCT FROM m.user_id))
+   OR (m.join_method <> 'invitation' AND m.invitation_id IS NOT NULL);
+
+-- 10. Permission integrity.
+SELECT id, user_id, permission_code
+FROM public.member_permissions
+WHERE (is_active AND revoked_at IS NOT NULL)
+   OR (NOT is_active AND revoked_at IS NULL);
+
+-- 11. Content integrity and retained historical authorship.
+SELECT id, author_id, status, visibility, published_at
+FROM public.posts
+WHERE visibility NOT IN ('members', 'public')
+   OR (status = 'published' AND published_at IS NULL);
+
+-- Published posts of suspended/removed authors remain available to other active members.
+SELECT p.id, p.author_id, m.status AS author_membership_status
+FROM public.posts AS p
+LEFT JOIN public.community_memberships AS m ON m.user_id = p.author_id
+WHERE p.status = 'published' AND p.deleted_at IS NULL
+  AND (m.user_id IS NULL OR m.status <> 'active');
+
+-- 12. Audit subject/actor FKs must point to profiles, not Auth identities.
+SELECT c.conrelid::regclass AS table_name, a.attname AS column_name,
+       c.confrelid::regclass AS referenced_table,
+       pg_get_constraintdef(c.oid) AS fk_definition
+FROM pg_constraint AS c
+JOIN pg_attribute AS a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+WHERE c.contype = 'f'
+  AND c.conrelid IN (
+    'public.membership_events'::regclass,
+    'public.member_permission_events'::regclass,
+    'public.invitation_events'::regclass
+  )
+ORDER BY table_name, column_name;
+
+-- 13. Invitation audit must have RLS enabled and no client-facing policy.
+SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled,
+       EXISTS (
+         SELECT 1 FROM pg_policies AS p
+         WHERE p.schemaname = 'public' AND p.tablename = c.relname
+       ) AS has_client_policy
+FROM pg_class AS c
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'invitation_events';
+
+-- 14. Verify community_settings updated_at trigger.
+SELECT trigger_name, event_manipulation, action_timing
+FROM information_schema.triggers
+WHERE event_object_schema = 'public'
+  AND event_object_table = 'community_settings'
+  AND trigger_name = 'community_settings_set_updated_at';
+
+-- 15. Verify the internal directory projection matches current membership status.
+-- Expected: zero rows. Trusted membership transactions must update both records atomically.
+SELECT p.id, p.directory_visible, m.status
+FROM public.profiles AS p
+LEFT JOIN public.community_memberships AS m ON m.user_id = p.id
+WHERE p.directory_visible IS DISTINCT FROM COALESCE(m.status = 'active', false);
+
+-- 16. Column-level privilege check for the internal profile directory projection.
+-- Expected for authenticated: both values are false. This catalog check does NOT prove
+-- that a policy can reference the protected column at runtime; DB-05 must test that.
+SELECT
+  has_column_privilege('authenticated', 'public.profiles', 'directory_visible', 'SELECT')
+    AS authenticated_can_select_directory_visible,
+  has_column_privilege('authenticated', 'public.profiles', 'directory_visible', 'UPDATE')
+    AS authenticated_can_update_directory_visible;
+
+-- 18. PGroonga extension presence is a prerequisite check, not a search quality test.
+SELECT extname FROM pg_extension WHERE extname = 'pgroonga';
+
+-- 19. Runtime RLS tests must use SET LOCAL ROLE + JWT fixtures for anon, unjoined,
+-- active reader, publisher, manager-only, suspended, removed and tombstone/rebound identity.
+-- Explicitly verify authenticated can SELECT the approved profile directory fields while
+-- lacking direct SELECT/UPDATE on directory_visible, even though profiles RLS predicates
+-- reference that column. Do not solve a failure by granting directory_visible to clients;
+-- redesign the policy/projection boundary and repeat the test instead.
+-- For E (suspended) and F (removed), assert INSERT post_revisions, INSERT post_tags and
+-- DELETE post_tags are rejected; after E is reactivated, only otherwise-authorized writes
+-- succeed. Also verify favorites_self_delete follows the active-membership rule.
+-- Assert positive AND negative outcomes for every table, RPC and Storage operation.
+-- DB-03 tests new-Auth (Hook pre-check) and existing-Auth (Hook not invoked) acceptance
+-- through the SAME invitation claim transaction; include removed-member rejoin.
+-- Test moderate_content separately from manage_members/publish_posts, including author notice and appeal.
+-- Claimed/revoked/expired invitations must have null bound_contact_type and bound_contact_hash.
+-- Auth-only users without a claimed invitation cannot access directory, posts, comments or Storage.
+-- Verify private post_media authorization and signed URL <= 120s (sensitive assets <= 60s).
+-- Verify database + Storage object backup and joint restore; DB-only restore is insufficient.
+))
+         OR ((claimed_at IS NOT NULL OR revoked_at IS NOT NULL OR expired_at IS NOT NULL)
+             AND (bound_contact_type IS NOT NULL OR bound_contact_hash IS NOT NULL))))
    OR (binding_mode = 'unbound'
        AND (bound_contact_type IS NOT NULL OR bound_contact_hash IS NOT NULL));
 
--- Phase-1 rule: no unbound invitations may exist.
-SELECT id FROM public.invitations WHERE binding_mode <> 'verified_primary_contact';
+-- Phase-1 rule: no unbound invitations; terminal invitations retain no contact HMAC.
+SELECT id FROM public.invitations
+WHERE binding_mode <> 'verified_primary_contact'
+   OR ((claimed_at IS NOT NULL OR revoked_at IS NOT NULL OR expired_at IS NOT NULL)
+       AND (bound_contact_type IS NOT NULL OR bound_contact_hash IS NOT NULL));
 
 -- 9. Membership/invitation integrity. Both claimed_by and membership.user_id are profile IDs.
 SELECT m.user_id, m.invitation_id, i.claimed_by
