@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "邀请制入会与成员准入流程",
+    "locale": "zh-CN",
+    "output": ".archify/diagrams-20261202-183100/workflow.html",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "admin", "label": "管理员" },
+    { "id": "invitee", "label": "受邀人" },
+    { "id": "auth", "label": "Supabase Auth" },
+    { "id": "gateway", "label": "可信服务端" },
+    { "id": "database", "label": "PostgreSQL 事务" },
+    { "id": "reject", "label": "拒绝与异常路径", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "issue", "label": "发出邀请", "fromCol": 0, "toCol": 1 },
+    { "id": "verify", "label": "验证邮箱控制权", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "claim", "label": "原子领取与建档", "fromCol": 4, "toCol": 5, "variant": "security" }
+  ],
+  "groups": [
+    { "id": "single_txn", "label": "同一事务内完成", "lane": "database", "fromCol": 4, "toCol": 5, "variant": "security" }
+  ],
+  "mainPath": ["create", "send_mail", "open_page", "hook_check", "otp_verify", "claim_txn", "lock_invite", "grant_perm", "member"],
+  "nodes": [
+    { "id": "create", "lane": "admin", "col": 0, "type": "frontend", "label": "创建邀请", "sublabel": "绑定目标邮箱", "tag": "7 天有效" },
+    { "id": "send_mail", "lane": "admin", "col": 1, "type": "messagebus", "label": "邮件投递", "sublabel": "fragment 链接 + 备用码", "tag": "不用 query token" },
+    { "id": "open_page", "lane": "invitee", "col": 2, "type": "frontend", "label": "打开邀请页", "sublabel": "输入邮箱", "tag": "GET 不消费" },
+    { "id": "hook_check", "lane": "auth", "col": 2, "type": "security", "label": "Before User Created", "sublabel": "仅新身份触发", "tag": "准入预检" },
+    { "id": "otp_verify", "lane": "auth", "col": 3, "type": "security", "label": "邮箱 OTP 验证", "sublabel": "6 位 / 10 分钟", "tag": "证明邮箱控制权" },
+    { "id": "claim_txn", "lane": "gateway", "col": 3, "type": "security", "label": "领取请求", "sublabel": "从会话取权威邮箱", "tag": "不信任请求体" },
+    { "id": "lock_invite", "lane": "database", "col": 4, "type": "database", "label": "条件 UPDATE", "sublabel": "未领未撤未过期", "tag": "并发仅一人成功" },
+    { "id": "grant_perm", "lane": "database", "col": 5, "type": "database", "label": "建 Profile + 授 publish_posts", "sublabel": "directory_visible 同步", "tag": "同事务写审计" },
+    { "id": "member", "lane": "invitee", "col": 5, "type": "external", "label": "成为社区成员", "sublabel": "可读成员内容" },
+    { "id": "no_invite", "lane": "reject", "col": 2, "type": "security", "label": "无有效邀请", "sublabel": "拒绝创建身份" },
+    { "id": "stale", "lane": "reject", "col": 4, "type": "security", "label": "邀请已失效", "sublabel": "已领/已撤/过期" },
+    { "id": "rollback", "lane": "reject", "col": 5, "type": "backend", "label": "事务回滚", "sublabel": "无半成品成员", "tag": "可重试" }
+  ],
+  "edges": [
+    { "from": "create", "to": "send_mail", "variant": "emphasis" },
+    { "from": "send_mail", "to": "open_page", "label": "收件人点击", "variant": "emphasis" },
+    { "from": "open_page", "to": "hook_check", "label": "提交邮箱", "variant": "emphasis" },
+    { "from": "hook_check", "to": "otp_verify", "label": "邀请有效", "variant": "emphasis" },
+    { "from": "otp_verify", "to": "claim_txn", "label": "验证通过", "variant": "security" },
+    { "from": "claim_txn", "to": "lock_invite", "label": "开启事务", "variant": "security" },
+    { "from": "lock_invite", "to": "grant_perm", "variant": "emphasis" },
+    { "from": "grant_perm", "to": "member", "label": "提交后生效", "variant": "emphasis" },
+    { "from": "hook_check", "to": "no_invite", "label": "查无邀请", "variant": "security", "role": "error" },
+    { "from": "lock_invite", "to": "stale", "label": "无返回行", "variant": "security", "role": "error" },
+    { "from": "stale", "to": "rollback", "label": "整体回滚", "variant": "dashed", "role": "error" },
+    { "from": "rollback", "to": "claim_txn", "label": "安全重试", "variant": "dashed", "role": "return" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "两条身份路径，一个准入事务", "items": ["新用户：Before User Created Hook 只做预检，不消费邀请", "已有 Auth 用户：不触发 Hook，必须先登录再接受邀请", "两条路径最终都必须调用同一个领取事务"] },
+    { "dot": "rose", "title": "不可绕过的边界", "items": ["只有 Auth 记录、未领取邀请者不是社区成员", "邮箱必须从已验证会话取得，不信任请求体字段", "Hook 是预检而非授权，真正授权在数据库事务内"] },
+    { "dot": "amber", "title": "失败不留残留", "items": ["并发领取由条件 UPDATE + 唯一约束双保险", "任一环节失败整体回滚，不产生半成品成员", "被移除成员可凭新邀请复用原 Profile ID"] }
+  ]
+}

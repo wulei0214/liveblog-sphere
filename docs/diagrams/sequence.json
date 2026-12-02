@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "邀请领取完整时序（含已有 Auth 用户路径）",
+    "locale": "zh-CN",
+    "output": ".archify/diagrams-20261202-183100/sequence.html",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    { "id": "user", "type": "external", "label": "受邀人", "sublabel": "浏览器 / 微信" },
+    { "id": "spa", "type": "frontend", "label": "React SPA", "sublabel": "邀请接受页" },
+    { "id": "auth", "type": "cloud", "label": "Supabase Auth", "sublabel": "邮箱 OTP" },
+    { "id": "smtp", "type": "external", "label": "邮件服务", "sublabel": "自定义 SMTP" },
+    { "id": "fn", "type": "security", "label": "Edge Function", "sublabel": "验证 JWT + actor" },
+    { "id": "rpc", "type": "security", "label": "领取 RPC", "sublabel": "单事务" },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "RLS + 审计" }
+  ],
+  "segments": [
+    { "from": 150, "to": 320, "label": "身份验证" },
+    { "from": 338, "to": 640, "label": "邀请领取事务" },
+    { "from": 656, "to": 860, "label": "结果返回" }
+  ],
+  "messages": [
+    { "from": "user", "to": "spa", "y": 180, "label": "打开邀请链接（fragment）", "variant": "emphasis" },
+    { "from": "spa", "to": "auth", "y": 222, "label": "提交邮箱请求 OTP", "variant": "emphasis" },
+    { "from": "auth", "to": "smtp", "y": 264, "label": "发送 6 位验证码", "variant": "dashed" },
+    { "from": "smtp", "to": "user", "y": 306, "label": "投递到收件箱", "variant": "dashed" },
+    { "from": "user", "to": "spa", "y": 356, "label": "输入验证码", "variant": "emphasis" },
+    { "from": "spa", "to": "auth", "y": 398, "label": "verifyOtp", "variant": "security" },
+    { "from": "auth", "to": "spa", "y": 440, "label": "会话已签发（email verified）", "variant": "return" },
+    { "from": "spa", "to": "fn", "y": 482, "label": "POST /claim-invitation", "variant": "security", "note": "请求体只含邀请 token，不含 email/profile_id/author_id" },
+    { "from": "fn", "to": "auth", "y": 536, "label": "校验 JWT 并读取权威邮箱", "variant": "security" },
+    { "from": "fn", "to": "rpc", "y": 588, "label": "以已验证邮箱调用事务", "variant": "emphasis" },
+    { "from": "rpc", "to": "db", "y": 630, "label": "BEGIN + 条件 UPDATE 邀请", "variant": "emphasis" },
+    { "from": "db", "to": "rpc", "y": 682, "label": "返回邀请行（含绑定邮箱 HMAC）", "variant": "return" },
+    { "from": "rpc", "to": "db", "y": 734, "label": "HMAC 一致后写 Profile", "variant": "security", "note": "服务端比对权威邮箱与邀请 HMAC；不一致则整体回滚" },
+    { "from": "rpc", "to": "db", "y": 802, "label": "授 publish_posts + 写审计", "variant": "security" },
+    { "from": "rpc", "to": "db", "y": 854, "label": "COMMIT", "variant": "emphasis" },
+    { "from": "rpc", "to": "fn", "y": 904, "label": "事务成功", "variant": "return" },
+    { "from": "fn", "to": "spa", "y": 942, "label": "200 已加入社区", "variant": "return" },
+    { "from": "spa", "to": "user", "y": 984, "label": "进入成员区", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "spa", "from": 174, "to": 230, "type": "frontend" },
+    { "participant": "auth", "from": 216, "to": 446, "type": "cloud" },
+    { "participant": "smtp", "from": 258, "to": 312, "type": "external" },
+    { "participant": "spa", "from": 350, "to": 410, "type": "frontend" },
+    { "participant": "fn", "from": 476, "to": 910, "type": "security" },
+    { "participant": "rpc", "from": 582, "to": 910, "type": "security" },
+    { "participant": "db", "from": 624, "to": 860, "type": "database" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "两条路径共用同一事务", "items": ["新用户由 Before User Created Hook 预检，不消费邀请", "已有 Auth 用户不触发 Hook，登录后直接进入领取事务", "无论哪条路径，成员资格只在数据库事务内产生"] },
+    { "dot": "rose", "title": "身份取自会话而非请求体", "items": ["请求体只携带邀请 token，客户端不提供 email/profile_id", "Edge Function 从已验证 JWT 读取权威邮箱", "邮箱与邀请绑定的 HMAC 必须一致，否则拒绝"] },
+    { "dot": "amber", "title": "并发与失败", "items": ["条件 UPDATE + RETURNING 保证并发只有一个成功", "membership.invitation_id 唯一约束作为第二道防线", "任一环节失败整体回滚，用户可安全重试"] }
+  ]
+}
