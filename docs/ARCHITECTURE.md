@@ -1,7 +1,7 @@
 # LiveBlog Sphere 技术架构说明
 
-- 文档版本：2.1.0
-- 更新日期：2026-11-30
+- 文档版本：2.2.0
+- 更新日期：2026-12-02
 - 产品方向：熟人邀请制内容社区
 - 当前实现状态：本地演示版；云端认证、业务数据和 RLS 尚未完成
 
@@ -53,9 +53,10 @@ Data adapters
 原则：
 
 - 页面和组件不得直接读写 localStorage，也不得直接散落 `supabase.from()`。
-- 本地演示适配器与未来云端适配器实现同一组显式 Repository 契约；不提前建设通用 ORM 或复杂插件框架。
+- 本地演示适配器与未来云端适配器实现同一组显式 Repository 契约；通过 createRepository(storage) 等显式依赖注入隔离存储。
+- localStorage adapter 只验证领域状态、接口形状和 Repository 契约，不模拟或宣称邀请单次消费、并发安全、RLS/GRANT、跨用户隔离或成员暂停后的服务端封锁。
 - 领域模型与数据库 Row/DTO 分开；字段命名转换集中在适配器。
-- Supabase 或其他托管后端尚未最终确认。数据库设计文档先定义 PostgreSQL 目标模型，不代表已经批准某一云厂商或项目。
+- Supabase 已确定为首期目标平台；POC 与 Production 必须使用不同项目。项目尚未创建，区域/SMTP 等仍需 C1 POC。
 - 本地数据迁移必须先备份、预览、幂等导入和核对，不得覆盖用户现有内容。
 
 ## 4. 已确认的身份与权限架构
@@ -79,7 +80,7 @@ Data adapters
 - 任何授权、撤销必须经过受信任服务端/数据库流程，并记录授予来源、操作者、时间和原因。
 - 前端角色字段、隐藏按钮和用户可编辑的 `user_metadata` 均不是安全边界。
 
-首期 SQL 设计只保留明确的 `publish_posts` 与 `manage_members` 能力。更细的编辑/审核能力需单独决策，不把旧 `editor` 角色直接照搬到正式云端模型。
+首期能力至少包括独立的 `publish_posts`、`manage_members`、`moderate_content`；三者不自动继承。旧 `user/editor/admin` 角色不得直接映射为云端权限。
 
 ## 5. 目标数据域
 
@@ -107,9 +108,9 @@ Data adapters
 - 邀请明文 token 只在生成/发送时短暂出现；数据库只存 SHA-256 摘要，不记录到日志或分析系统。
 - Supabase `service_role` 或任何可绕过 RLS 的密钥只能保存在受信任服务端，不得放入浏览器或提交到 Git。
 
-### 6.1 受信任写入网关（ADR-T12 安全边界已确认；具体平台待 POC）
+### 6.1 受信任写入网关（Supabase 已选定；尚未实施）
 
-跨表事务和高权限动作不能由浏览器直接写表，包括邀请生成/撤销/领取、成员状态变更、权限授予/撤销、community settings 和 taxonomy 管理。若采用 Supabase，候选实现为 Edge Functions + 受限数据库事务/RPC：
+跨表事务和高权限动作不能由浏览器直接写表，包括邀请生成/撤销/领取、成员状态变更、权限授予/撤销、community settings 和 taxonomy 管理。采用 Supabase Edge Functions + 受限 PostgreSQL transaction RPC：
 
 - Edge Function 接收用户 JWT，验证会话和 actor；不能只信任请求体里的 actor_id/user_id。
 - 所有管理动作必须从数据库当前权限记录检查 `manage_members` 等能力；不能信任 user_metadata 或前端角色。
@@ -117,7 +118,7 @@ Data adapters
 - service-role/secret key 仅作为服务端 secret；如某个 gateway 使用它绕过 RLS，必须在服务端显式重新执行 actor 授权检查，并对每条路径做拒绝用例。
 - 用户级内容 CRUD 仍应优先由 RLS + authenticated 用户 JWT 执行；不要让所有业务操作都绕过 RLS。
 
-最终平台与执行形态未定，本节定义安全边界，不代表 Edge Functions 已获最终选型。
+平台方向已确定，但项目、区域和 SMTP 尚未通过 C1/C2；本节是目标架构，不代表服务端逻辑已经部署。
 
 ### 6.2 速率限制与滥用防护
 
@@ -130,13 +131,13 @@ Data adapters
 | 邀请创建 | 管理员 ID、社区 | 未使用邀请数量上限、创建频率、撤销能力 |
 | 评论/收藏/资料修改 | user ID、IP | 频率/突发上限、重复请求幂等、异常告警 |
 
-具体数字由后端 POC 和负责人签署的安全配置确定，不在文档臆造。HTTP 429 应提供合理重试提示；日志不得出现明文邀请 token、手机号、邮箱或私密内容。
+项目初始值：OTP 同邮箱间隔 60 秒、每小时最多 5 次；邀请有效期 7 天、每邀请人每天 5 张、未完成最多 20 张；文章每天 10 篇；评论每分钟 5 条且每天 100 条；图片每文件 10 MB、每成员每小时 20 个。所有值须在 C1 验证并与 Supabase Auth/SMTP 限制叠加。HTTP 429 应提供合理重试提示；日志不得出现明文邀请 token、手机号、邮箱或私密内容。
 
 ### 6.3 图片和文件访问
 
 - 成员头像和 members-only 文章封面首期使用 private bucket。
 - 对象路径按用户/文章归属组织；数据库只保存 object path。
-- 下载前由 Storage RLS 或受信任网关检查 active membership 和对应文章可见性，返回短时 signed URL。
+- 下载前由 Storage RLS 或受信任网关检查 active membership 和对应文章可见性，返回短时 signed URL；普通图片默认 120 秒，敏感资源 60 秒，最长 120 秒。
 - 禁止把成员内容图片放入公开 bucket、公开 CDN 或永久可复用 URL。
 - 后续 public 文章要单独发布 public assets，并审查缓存、分享预览和搜索索引。
 
@@ -146,22 +147,16 @@ Data adapters
 - active members 可查看 active members 的公开资料；为历史文章署名可读取拥有已发布文章的作者最小资料。
 - RLS 通过内部 `profiles.directory_visible` 投影判断目标成员是否 active；成员状态变更必须与该投影在同一受信任事务更新，避免 profile policy 读取受 RLS 限制的 membership 表造成递归或状态枚举。
 - suspended 成员可读写自己的展示资料，但不能浏览其他成员目录；removed 成员不能更新资料；更新仅限 display_name/avatar_url/bio。
-- 注销后展示“已注销成员”tombstone，清空 avatar/bio，保留必要业务关联；保留期限和法律例外由负责人/法律顾问核验。
+- 主动注销默认删除本人内容，可由用户主动选择对部分已发布内容做不可逆匿名保留；普通软删除 30 天不延迟个人信息删除请求。注销/匿名化和保留例外须法律顾问签署。
 - 在试用前完成隐私告知、数据导出/注销说明、保留期限和安全事件联系流程。
 
-## 7. Supabase 与环境阻塞
+## 7. Supabase 项目与环境隔离
 
-目前不能确定仓库实际应连接哪个 Supabase 项目：
-
-- README 和部分旧需求记录：`wkywjpjfhpyxffsmmgka`。
-- `supabase/config.toml`：`ppdgfbixivvdpxjhfuva`。
-- `src/integrations/supabase/client.ts`：同样硬编码 `ppdgfbixivvdpxjhfuva`。
-
-在负责人核实项目归属、已有数据、Auth、区域与环境前：
-
-1. 不执行 `supabase link`、`db pull`、`db push`、migration 或任何 SQL 写入。
-2. 不从仓库客户端文件推断某个 ref 已获批准。
-3. 不复制或公开任何密钥；公开客户端 key 也应改为环境配置管理，后续单独处理。
+- 两个历史 ref wkywjpjfhpyxffsmmgka、ppdgfbixivvdpxjhfuva 均不用于新 POC/Production 环境。
+- 先建立独立 POC 项目，以合成数据测试新加坡（首选）和东京（对照）；POC 通过 C1/C2 后另建独立 Production 项目。
+- Supabase 项目创建后不能原地改变区域；改变区域必须迁移到新项目。
+- 未获创建和连接授权前，不执行 supabase link、db pull、db push、migration 或 SQL 写入。
+- 服务端密钥不得提交 Git；服务端 secret 与客户端 public key 分离管理。
 
 ## 8. 工程质量与迁移原则
 
@@ -171,6 +166,9 @@ Data adapters
 - UPDATE policy 同时包含 `USING` 与 `WITH CHECK`；每个用户可写表必须覆盖 A/B 越权测试。
 - 不使用可由用户编辑的 `user_metadata` 进行授权。唯一获准设计例外是 `public.current_profile_id()`：无参数、仅映射当前 `auth.uid()`、`SECURITY DEFINER`、`SET search_path = ''`、所有对象 schema-qualified、REVOKE PUBLIC/anon 后仅 GRANT authenticated；必须专项安全评审并运行 Supabase Advisors。其他 SECURITY DEFINER 一律另行 ADR。
 - 每个 PR 执行 `npm ci`、`npm test`、`npm run build`、`npm run lint`，报告真实结果。
+- DB-10A 必须在 CORE-02 前全仓扫描 Supabase `.select('*')`，包括 AuthContext.tsx 两处已知调用，改为显式列白名单；DB-05 再以真实 PostgreSQL 验证 RLS 对无客户端列权限内部列的引用行为。
+- PGroonga 是中文全文搜索首选，启用前验证扩展可用性、中文检索质量和 RLS 隔离。
+- 本地数据迁移必须用户主动导出/预览/导入；任何登录、同步和账号切换不得自动清空或覆盖 localStorage。
 
 ## 9. 参考资料
 

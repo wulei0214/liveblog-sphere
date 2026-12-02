@@ -1,8 +1,8 @@
 # LiveBlog Sphere 数据库设计说明
 
-- 文档版本：1.1.0
-- 日期：2026-11-30
-- 状态：目标关系模型已形成；后端平台、Supabase 项目和生产 migration 均未批准/未执行
+- 文档版本：1.2.0
+- 日期：2026-12-02
+- 状态：V1.1 目标模型已决策；POC、法律复核和生产 migration 尚未执行
 - 适用阶段：首期邀请制社区 + 后续开放注册的兼容设计
 - SQL 参考：[identity-content-schema-reference.sql](sql/identity-content-schema-reference.sql)
 
@@ -128,7 +128,7 @@ erDiagram
 | `note` | text | 可空的内部备注，不放秘密 |
 | `created_at` | timestamptz | 创建时间 |
 
-单次使用由唯一约束和条件更新共同保证。领取必须以 `token_hash + claimed_at IS NULL + revoked_at IS NULL + expires_at > now()` 为条件原子更新；并发请求只有一个能获得返回行。
+单次使用由唯一约束和条件更新共同保证；pending 邀请有效期为 7 天，终态后必须清除联系方式 HMAC。领取必须以 `token_hash + claimed_at IS NULL + revoked_at IS NULL + expires_at > now()` 为条件原子更新；并发请求只有一个能获得返回行。
 
 ### 4.4 `community_memberships`
 
@@ -141,7 +141,7 @@ erDiagram
 | `joined_at` | timestamptz | 成员关系建立时间 |
 | `updated_at` | timestamptz | 更新时间 |
 
-成员表表达当前状态，不删除来保留状态历史。暂停或移除成员时，不自动删除其文章、评论或收藏；具体保留和内容处置策略另行决策。
+成员表表达当前状态，不删除来保留状态历史。管理员暂停/移除不是用户注销：不自动删除内容，已发布文章按 ADR-P07 对其他 active members 保持可见；隐藏内容需 moderate_content。
 
 ### 4.5 `member_permissions` 与 `member_permission_events`
 
@@ -149,12 +149,13 @@ erDiagram
 
 - `publish_posts`：允许创建草稿、编辑自己的文章、发布自己的文章。
 - `manage_members`：允许管理邀请、成员状态和发布权限；不自动代表可以查看私人收藏或管理他人文章。
+- `moderate_content`：允许隐藏/恢复他人文章和评论、提交处理理由并处理申诉；独立于前两项能力。
 
 权限来源：`invite_default / admin_grant / qualification / owner_setup / system`。首期实际使用 `invite_default`、`admin_grant`、`owner_setup`。`qualification` 只作为未来来源枚举预留，不表示首期实现了成就系统。
 
 当前状态行保留 `is_active`、`granted_by`、`granted_at`、`grant_source`、`revoked_by`、`revoked_at`、`revoke_reason`。每次授予/撤销同一事务追加到 `member_permission_events`，记录 actor、目标用户、权限代码、动作、来源、原因和时间。事件表不允许客户端 UPDATE/DELETE。
 
-**权限继承规则：** `manage_members` 不自动赋予 `publish_posts`；需要写文章的管理员必须被明确授予 `publish_posts`。首位 Owner/管理员的创建与恢复流程由单独安全任务实施，禁止客户端自助提权。
+**权限继承规则：** `manage_members` 不自动赋予 `publish_posts` 或 `moderate_content`；三项能力独立授予。Owner Bootstrap 只允许一次性可信初始化；紧急恢复走带外基础设施恢复流程，禁止客户端自助提权。
 
 ### 4.6 `posts`
 
@@ -172,17 +173,18 @@ erDiagram
 | `visibility` | text | `members / public`；默认 `members` |
 | `published_at` | timestamptz | 草稿可空；发布时写入 |
 | `created_at`, `updated_at` | timestamptz | 数据库维护 |
-| `deleted_at` | timestamptz | 软删除字段；永久清理策略待决策 |
+| `deleted_at` | timestamptz | 普通软删除 30 天恢复期；到期由可信清理任务永久删除正文、普通修订和关联媒体；注销删除另走快速流程 |
 
-首期客户端 INSERT/UPDATE 只允许 `visibility='members'`，公开开关关闭时数据库拒绝任何 public 文章。文章作者由 `author_id` 单列表达，不嵌入作者对象。正式表不保存 `tags[]`、`likes[]`、`comments[]`。
+首期客户端 INSERT/UPDATE 只允许 `visibility='members'`，公开开关关闭时数据库拒绝任何 public 文章。文章作者由 author_id 单列表达，不嵌入作者对象。正式表不保存 tags[]、likes[]、comments[]。正文图片使用独立媒体元数据和 private Storage object path；不自动加载任意外链图片。
 
 ### 4.7 `post_revisions`
 
-`id`、`post_id`、`revision_no`、`title`、`content_markdown`、`excerpt`、`changed_by`、`change_note`、`created_at`。`(post_id, revision_no)` 唯一；每次保存或恢复产生新版本，不回写旧快照。最近保留多少个版本尚待负责人确认，不能将“20 个版本”当作批准值。
+`id`、`post_id`、`revision_no`、`title`、`content_markdown`、`excerpt`、`changed_by`、`change_note`、`created_at`。`(post_id, revision_no)` 唯一；每次保存或恢复产生新版本，不回写旧快照。每篇文章保留最近 20 份历史快照，加当前版本；超过上限清理最旧普通修订；恢复历史版本产生新版本。
 
 ### 4.8 `categories`、`tags`、`post_tags`
 
-- `categories`：`id/name/slug/description/parent_id/created_at/updated_at`；`parent_id` 自关联；是否允许多级分类在 UI 任务中确认。
+- `categories`：`id/name/slug/description/created_at/updated_at`；首期一级分类，不设置 parent_id。
+- tags 通过 post_tags 关联，一篇文章可使用多个标签。
 - `tags`：`id/name/slug/created_at`；slug 唯一。
 - `post_tags`：`post_id + tag_id` 复合主键；防止同篇文章重复绑定同一标签。
 
@@ -206,19 +208,19 @@ erDiagram
 - Auth 用户删除后，`auth_user_id` 自动变为 NULL，唯一索引槽位释放；新 Auth 用户不能自行指定 profile ID，必须通过已验证联系方式/邀请或人工恢复流程完成受信任重绑。
 - 重新绑定必须保证目标 profile 当前没有 auth_user_id、当前 Auth 会话确属调用者、联系方式已在 Auth provider 验证，并在事务中更新映射；不能仅凭请求体的 profile_id/email/phone 完成。
 
-#### 注销匿名化事务
+#### 注销删除与匿名保留
 
-注销不是一个跨 Auth API 与 PostgreSQL 的单一 ACID 事务，必须采用幂等、可重试的两阶段流程：
+注销不是一个跨 Auth API 与 PostgreSQL 的单一 ACID 事务，采用幂等、可重试两阶段流程：
 
-1. 验证账号控制权；在数据库事务内将 membership 改为 `removed`、`directory_visible=false`，撤销所有有效 member_permissions 并追加事件。
-2. 同一事务将 `display_name` 改为“已注销成员”，清空 `avatar_url` 和 `bio`，设置 `is_anonymized=true` 与 `anonymized_at`；按 ADR-P11 处理 username；保留文章和审计的 profile 外键。
-3. 提交 tombstone 事务后，由受信任服务端调用 Auth Admin API 撤销 refresh sessions 并删除 Auth identity；成功后 `ON DELETE SET NULL` 自动解除 `profiles.auth_user_id`。
-4. Auth API 失败时，profile 已是 removed/anonymized，RLS 仍阻止成员区访问；记录失败并允许幂等重试。禁止管理员从控制台直接删除 Auth 用户绕过此流程。
-5. 已发布文章保留原内容和可见范围，作者署名显示匿名化 tombstone；评论和必要审计记录保留稳定 profile 归属。草稿保留但作者不可访问，后续由获批内容治理流程处置。
+1. 用户在注销界面选择“删除我的内容”（默认）或“匿名保留部分已发布内容”，并在执行前预览对象清单。
+2. 第一数据库事务立即撤销 Membership/权限、设置 directory_visible=false、封锁业务访问并追加审计；提交后可信服务端撤销会话并调用 Auth Admin API 删除 Auth identity。Auth API 失败时访问持续被封锁并可重试。
+3. 默认删除路径清理本人文章、评论、草稿、修订、本人媒体和可删除识别资料；为维持讨论结构，可保留不含个人信息的“内容已删除”占位和其他成员独立评论。
+4. 匿名保留路径只保留用户主动逐项选择的已发布内容；删除草稿和不符合条件的内容，清除作者映射、可识别元数据、媒体 EXIF 和正文可识别个人信息。匿名化不得留下可逆 Profile 映射；仅改显示名不构成匿名化。
+5. 法定保存期限未届满或技术上难以删除的个人信息，应停止除存储和必要安全保护以外的处理；删除例外、匿名化范围、审计保留期和流程须法律顾问书面复核后才能生产使用。普通 30 天软删除不能延迟个人信息删除请求。
 
 #### 联系方式与恢复边界
 
-当前不在 `profiles` 保存邮箱/手机号，也不默认长期保留联系方式 HMAC。若未来需要通过相同联系方式自动找回旧 profile，必须新增独立、受限的身份恢复索引，并先完成隐私告知、保留期限、密钥轮换和删除规则评审（ADR-T15）。在此之前，恢复通过管理员核验/重新邀请的受信任流程完成。
+当前不在 profiles 保存邮箱/手机号；联系方式 HMAC 仅在 pending 邀请期间保留，领取、撤销、过期后清除。密钥轮换时撤销全部 pending 邀请并要求重新邀请。不建立长期 HMAC 账号恢复索引。
 
 **重要：** 以上是目标模型设计，不代表 Auth 删除、匿名化事务或重绑流程已经实现。生产 migration 前必须在隔离环境验证 FK 行为、事务回滚、审计留存和重新绑定安全。
 
@@ -256,14 +258,15 @@ SQL 参考稿覆盖以下约束：
 
 ### 6.1 领取顺序
 
-1. 用户通过所选 Auth 服务完成身份验证/账号创建；Auth 方式仍待决策。
+1. 新 Auth 用户由 Before User Created Hook 预检有效邀请；已有 Auth 用户不会触发该 Hook。两条身份路径完成邮箱 OTP 后都调用同一邀请领取入口。
 2. 受信任服务端接收邀请明文 token，只在内存中计算 SHA-256 摘要；日志、URL analytics 和数据库均不记录明文。
 3. 开启数据库事务，对邀请执行条件 UPDATE 并 `RETURNING`。若无返回行，说明不存在、已领取、过期或撤销，整个事务失败。
-4. 确保 `profiles` 存在（身份 profile provisioning 的具体触发/服务端方式待后续 Auth 决策）。
+4. 可信服务端从当前 JWT 对应的权威 Auth 用户记录取得已验证邮箱；不能信任请求体中的邮箱、profile_id 或 author_id。检查已有 Profile/Auth 映射是否冲突。
 5. 创建 `community_memberships(status='active', join_method='invitation', invitation_id=...)`。
 6. 创建或激活 `member_permissions(permission_code='publish_posts', grant_source='invite_default')`。
 7. 同事务写入 `membership_events` 和 `member_permission_events`。
-8. 提交事务；失败则回滚 invitation claim、membership 和 permission。用户端可安全重试。
+8. 被管理员移除的成员凭新邀请重新加入时，复用原 Profile ID 并恢复 Membership；已主动注销并删除/不可逆匿名化的主体不能由旧邀请自动复活。
+9. 提交事务；失败则回滚 invitation claim、membership 和 permission。用户端可安全重试。
 
 ### 6.2 并发与重复请求
 
@@ -271,7 +274,7 @@ SQL 参考稿覆盖以下约束：
 - `community_memberships.invitation_id UNIQUE` 是第二道约束。
 - `member_permissions (user_id, permission_code) UNIQUE` 防止重复权限行。
 - 幂等重试必须识别“当前 auth user 已通过同一 invite 完成领取”的成功结果，不得把已消耗 token 再交给另一用户。
-- Auth 账号可能先于领取事务建立；领取失败时应允许同一用户重试或进入受控清理流程，不得留下可访问的半成品成员身份。
+- Auth 账号可能先于领取事务建立；领取失败时只留下无社区访问权的 Auth 身份，允许同一用户重试或进入受控清理。已有 Auth 用户不能因 Hook 未触发而绕过领取事务。
 
 ## 7. 未来自助注册与发布资格
 
@@ -370,13 +373,14 @@ RLS 仅控制行访问；SQL GRANT 控制角色能否触及对象。两者必须
 - CI 真实运行 migration 验证和集成测试；不得把 SQL 静态检查描述为数据库验证通过。
 - 备份/恢复、账号删除/匿名化、保留期及公开内容策略未定前不得上线真实用户数据。
 
-## 11. 前置阻塞
+## 11. 前置条件与实施闸门
 
-1. **Supabase ref 冲突**：README 记载 `wkywjpjfhpyxffsmmgka`；`supabase/config.toml` 与 `src/integrations/supabase/client.ts` 指向 `ppdgfbixivvdpxjhfuva`。负责人必须核实项目归属、现存数据、环境、区域后再操作。
-2. **后端平台未确认**：本设计是 PostgreSQL/Supabase 候选实现；其他托管 PostgreSQL 需重新校对 Auth、RLS、Storage 和事务边界。
-3. **登录方式未确认**：手机号、邮箱或组合待决；不能将旧固定 OTP 视为生产流程。
-4. **首位 Owner 恢复机制未定**：必须先设计可信初始化和紧急恢复流程。
-5. **隐私/删除保留策略未定**：用户注销、内容归属、审计保留、永久删除期限需负责人决策。
+1. Supabase 和邮箱 OTP 方向已确定；两个历史 ref 不用于新环境。
+2. C1 必须完成新加坡/东京网络比较、目标邮箱送达、Auth/应用限流叠加、微信 fragment、Storage 和 PGroonga POC。
+3. C2 必须由法律顾问复核个人信息跨境、注销删除/匿名保留、日志保留和邮件/备份供应商。
+4. C1/C2 未通过前不得承载真实个人数据或创建/迁移生产业务数据。
+5. DB-10A 静态 .select('*') 清查必须在 CORE-02 前完成；DB-05 负责真实 PostgreSQL 内部列权限与 RLS 交互验证。
+6. DB-02/DB-11 必须增加 post_media、moderation events/appeals、通知/outbox、Owner Bootstrap 与恢复手册；未完成真实 migration 和测试前不得声称已实施。
 
 ## 12. 参考资料
 
@@ -403,3 +407,24 @@ RLS 仅控制行访问；SQL GRANT 控制角色能否触及对象。两者必须
 ## 8.7 成员资料与隐私
 
 成员目录默认仅向 active members 展示 active members 的公开资料字段（username/display_name/avatar/bio）；不从 Auth 表复制 phone/email，不向其他成员或普通管理员暴露认证凭据。账号注销、资料删除、数据导出、告知与同意、保留例外必须在 PILOT-01 前由负责人和适用法律顾问复核。当前 RLS SQL 将 profile directory 限定为 active-to-active；如果产品希望显示暂停/已移除成员，应新增决策并控制字段范围。
+
+## 13. V1.1 补充数据模型与运维约束
+
+### 13.1 内容治理和媒体记录
+
+- member_permissions.permission_code 增加独立 moderate_content。
+- 增加追加式内容治理事件，覆盖 post/comment hidden、restored、appeal submitted、appeal resolved；记录对象、actor、动作、理由、时间和申诉状态。
+- 内容隐藏必须通知作者；通知发送失败可重试，但不能回滚已经生效的访问封锁。
+- 增加媒体元数据模型（建议 post_media），保存 post/profile 归属、bucket、object_path、mime_type、byte_size、checksum、kind 和创建时间；文件本体在 private bucket。
+- 这些实体、RLS、Storage policy 必须由后续 DB-02/DB-11 migration 实施并实测。
+
+### 13.2 搜索、删除和备份
+
+- PGroonga 为中文全文搜索首选；扩展可用性、中文语料和 RLS 隔离验证通过后再启用。
+- 普通文章/评论软删除 30 天恢复期；清理任务处理正文、普通修订和无引用媒体。个人信息删除请求按法律复核后的注销流程优先处理。
+- 数据库与 Storage 对象分别备份；联合恢复必须在同一恢复点核验文件 hash。
+- RPO/RTO 目标均不超过 24 小时，是项目目标而非服务商 SLA。
+
+### 13.3 跨境处理台账
+
+若实际架构构成向境外提供个人信息，需法律顾问确认适用机制。工程系统应支持每个自然年（自 1 月 1 日起）按自然人去重统计，并记录数据类别、处理目的、接收方、区域、数据流向和合规依据；不能用数据库行数或请求量替代人数。
