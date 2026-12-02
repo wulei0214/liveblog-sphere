@@ -19,7 +19,7 @@ LiveBlog Sphere 正在从本地演示型博客演进为**熟人邀请制的内�
 - 数据访问：现有 Repository 层；当前核心数据仍主要由 `localStorage` / `sessionStorage` 提供。
 - Supabase SDK 和客户端代码已存在，但不代表正式认证、业务表、RLS 或云端数据迁移已完成。
 - `supabase/` 当前只有 `config.toml`，仓库中尚无正式 migration。
-- Supabase 项目 ref 存在历史冲突：README 曾记录 `wkywjpjfhpyxffsmmgka`，但 `supabase/config.toml` 和 `src/integrations/supabase/client.ts` 指向 `ppdgfbixivvdpxjhfuva`。核实前禁止连接、链接或写入任何项目。
+- 两个历史 Supabase ref（`wkywjpjfhpyxffsmmgka`、`ppdgfbixivvdpxjhfuva`）均不用于新环境；V1.1 采用独立 POC 项目和独立 Production 项目。两个新项目尚未创建，禁止根据旧配置自动连接或写入。
 - `package.json` 当前版本字段与文档中的 v0.3.2 记录不一致；该版本对齐任务不属于本次文档基线提交。
 
 ## 文档索引
@@ -30,7 +30,8 @@ LiveBlog Sphere 正在从本地演示型博客演进为**熟人邀请制的内�
 | [技术架构](docs/ARCHITECTURE.md) | 当前实现、目标分层、数据边界和安全原则 |
 | [数据库设计](docs/DATABASE-DESIGN.md) | 表结构、字段、关系、索引、事务流程和 RLS 设计 |
 | [SQL 参考稿](docs/sql/identity-content-schema-reference.sql) | PostgreSQL/Supabase 初始关系模型的 DDL 与基础 RLS 示例；仅作设计参考 |
-| [产品与技术决策台账](docs/DECISION-LOG.md) | 已批准决策和仍然开放的事项 |
+| [产品与技术决策台账](docs/DECISION-LOG.md) | 决策状态总账 |
+| [V1.1 正式决策基线](docs/DECISION-BASELINE-V1.1.md) | 产品/架构决策、POC/法律门槛与实施顺序 |
 | [后续开发任务清单](docs/IMPLEMENTATION-BACKLOG.md) | 后续开发顺序、依赖、验收和阻塞事项 |
 | [重构实施路线图](docs/REFACTOR-ROADMAP.md) | 分阶段实施边界 |
 | [版本变更记录](docs/CHANGELOG.md) | 文档和工程变更记录 |
@@ -59,6 +60,8 @@ Windows PowerShell 若执行策略拦截 `npm.ps1`，可使用 `npm.cmd`。
 4. 不得在开放注册前增加公开注册入口；不得把未来自注册用户自动赋予 `publish_posts`。
 5. 不得把成员可见文章、草稿或私人收藏暴露到匿名 API、RSS、SEO 页面或缓存。
 6. 不得为了迁移而直接删除现有本地演示数据或批量重写旧模型。
+7. 登录、同步、导入、退出或账号切换不得自动清空/覆盖 localStorage。
+8. POC 项目只使用合成数据，不承载真实个人信息；Production 必须在 C1/C2 后另行创建。
 
 ## 提交规范
 
