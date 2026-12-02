@@ -40,6 +40,28 @@
 
 所有重要变更按版本记录。测试结果只记录实际执行的命令和结果。
 
+## [Unreleased] - 2026-12-02
+
+### 安全基线修复（依赖与开发服务器）
+
+修复开发服务器的对外暴露面，并清理可自动修复的依赖漏洞。本次不涉及业务代码。
+
+### 修复
+- `vite.config.ts`：开发服务器由 `host: "::"`（监听全部网络接口）改为默认仅监听本机回环 `localhost`；确需同局域网联调时可设 `VITE_DEV_HOST=0.0.0.0` 显式开启。
+- `vite.config.ts`：新增 `server.fs` 白名单（`allow`）与黑名单（`deny`），显式排除 `.git`、`.env*` 与私钥文件。
+- Vite 由 `5.4.10` 升级至 `5.4.21`，修复 `server.fs.deny` 在 Windows 下被绕过、可通过 `/.git/config` 读取仓库元数据的路径穿越问题。
+- `typescript-eslint` 由 `8.11.0` 升级至 `8.74.0`，修复其在 ESLint 9.39.5 下加载 `no-unused-expressions` 规则抛错导致 lint 崩溃的问题。
+
+### 已验证
+- 修复前：`npm audit` 报告 32 个漏洞（1 critical / 18 high / 9 moderate / 4 low）。
+- 修复后：`npm audit` 报告 10 个漏洞（0 critical / 3 high / 7 moderate），其余需 major 跨版本升级，留待开发阶段处理。
+- 实测安全回归：`/.git/config`、`/.git/HEAD`、`/../../.git/config` 均返回 403；`/@fs/C:/Windows/win.ini` 不再泄露文件内容。
+- 实测监听范围：8080 端口仅绑定 `::1`，局域网不可达。
+- `npm test` 13/13 通过；`npm run build` 通过；`npm run lint` exit 0；`tsc --noEmit` exit 0。
+
+### 未处理（需 major 升级，留待开发阶段）
+- `vite` 5→8、`react-router-dom` 6→7、`zod` 3→4 的剩余 high 级漏洞。
+
 ### 首页交互与后台管理优化
 
 ### 新增
