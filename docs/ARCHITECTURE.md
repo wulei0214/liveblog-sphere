@@ -165,7 +165,7 @@ Data adapters
 - 新公开 schema 表必须启用 RLS；grant 和 policy 必须同时核对。
 - UPDATE policy 同时包含 `USING` 与 `WITH CHECK`；每个用户可写表必须覆盖 A/B 越权测试。
 - 不使用可由用户编辑的 `user_metadata` 进行授权。唯一获准设计例外是 `public.current_profile_id()`：无参数、仅映射当前 `auth.uid()`、`SECURITY DEFINER`、`SET search_path = ''`、所有对象 schema-qualified、REVOKE PUBLIC/anon 后仅 GRANT authenticated；必须专项安全评审并运行 Supabase Advisors。其他 SECURITY DEFINER 一律另行 ADR。
-- 每个 PR 执行 `npm ci`、`npm test`、`npm run build`、`npm run lint`，报告真实结果。
+- 每个 PR 执行 `npm ci`、`npm run typecheck`、`npm test`、`npm run build`、`npm run lint`，报告真实结果；CI 对所有分支的 PR 触发（含叠层 PR），另加 push main 与手动触发。
 - DB-10A 必须在 CORE-02 前全仓扫描 Supabase `.select('*')`，包括 AuthContext.tsx 三处已知调用（L41/L59/L103，BASE-04 盘点结论见 `docs/BASELINE-INVENTORY.md`），改为显式列白名单；DB-05 再以真实 PostgreSQL 验证 RLS 对无客户端列权限内部列的引用行为。
 - PGroonga 是中文全文搜索首选，启用前验证扩展可用性、中文检索质量和 RLS 隔离。
 - 本地数据迁移必须用户主动导出/预览/导入；任何登录、同步和账号切换不得自动清空或覆盖 localStorage。

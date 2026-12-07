@@ -4,6 +4,15 @@
 
 ## [Unreleased] - 2026-12-07
 
+### CI 缺口修复（BASE-04 盘点结论 #7/#8 落实）
+
+- `.github/workflows/ci.yml`：
+  - PR 触发范围从仅 `branches: [main]` 扩大到 `branches: ["**"]`——所有分支的 PR（含叠层 PR）都跑 CI，不再存在无门禁合并路径；
+  - 新增 `Typecheck (tsc --noEmit)` 门禁步骤——此前 vite build 不执行 tsc，类型错误（如 CORE-01 曾引入的 TS2749）只能靠本地手动发现。
+- `package.json` 新增 `typecheck` 脚本，本地与 CI 共用同一命令。
+- `ARCHITECTURE.md` §8 的 CI 步骤记载同步更新为五步。
+- 验证：本地等效运行 `npm run typecheck` / `npm test`（78/78）/ `npm run build` / `npm run lint` 全部通过；CI 实际触发在推送后由 GitHub Actions 执行。
+
 ### MIG-01/MIG-02 本地数据导出与幂等导入 + 死代码清理
 
 **死代码清理（ daring 突破，净删 1163 行，功能零破坏）**
