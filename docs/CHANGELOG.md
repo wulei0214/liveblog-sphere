@@ -4,6 +4,15 @@
 
 ## [Unreleased] - 2026-12-07
 
+### CORE-01A Repository 依赖注入
+
+- 新增 `src/lib/storageStore.js`：`createStorageStore(storage)` 注入式存储工厂，返回与 `db.*` 等价的方法集，全部读写走注入的 localStorage 兼容存储；可注入内存隔离存储做测试，不引入通用 ORM。
+- `src/lib/database.ts` 重构为「默认全局存储实例」：模块内不再直接调用 localStorage，全部委托工厂创建的全局实例；方法签名、存储键名与 JSON 序列化格式不变，15 处 `import * as db` 调用方无需改动。
+- `src/repositories/postInitialization.ts` 的 localStorage 直读（样例初始化 + 损坏备份）改为参数注入，默认回落全局 localStorage。
+- 领域枚举修正：`src/domain/identity.ts`、`content.ts` 的状态枚举补 `as const` 与 `*Value` 类型别名，修复 `tsc --noEmit` 下 TS2749 错误（此前 vite build 不执行 tsc，CI 亦无 tsc 步骤，故未暴露）。
+- 新增 `tests/storageStore.test.js`：6 个用例（工厂参数校验、CRUD 行为、隔离存储互不串扰、损坏 JSON 容错、无 id 拒写）。
+- 验证：`npm test` 31/31、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+
 ### CORE-01 统一领域模型
 
 - 新增 `src/domain/identity.ts`：Profile、Membership、MemberPermission、Invitation 领域类型与状态枚举（MembershipStatus、JoinMethod、PermissionCode、GrantSource、InvitationStatus、BindingMode），依据 `DATABASE-DESIGN.md` §4.1-4.5 V1.1 目标模型；不含 password/role/联系方式等废弃字段。

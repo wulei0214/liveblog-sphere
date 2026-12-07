@@ -15,21 +15,22 @@ export const MembershipStatus = Object.freeze({
   ACTIVE: 'active',
   SUSPENDED: 'suspended',
   REMOVED: 'removed',
-});
+} as const);
+export type MembershipStatusValue = (typeof MembershipStatus)[keyof typeof MembershipStatus];
 
 /** 加入方式（community_memberships.join_method） */
 export const JoinMethod = Object.freeze({
   INVITATION: 'invitation',
   SELF_REGISTRATION: 'self_registration',
   ADMIN_ADDED: 'admin_added',
-});
+} as const);export type JoinMethodValue = (typeof JoinMethod)[keyof typeof JoinMethod];
 
 /** 权限代码（member_permissions.permission_code） */
 export const PermissionCode = Object.freeze({
   PUBLISH_POSTS: 'publish_posts',
   MANAGE_MEMBERS: 'manage_members',
   MODERATE_CONTENT: 'moderate_content',
-});
+} as const);export type PermissionCodeValue = (typeof PermissionCode)[keyof typeof PermissionCode];
 
 /** 权限授予来源（member_permissions.grant_source） */
 export const GrantSource = Object.freeze({
@@ -38,7 +39,7 @@ export const GrantSource = Object.freeze({
   QUALIFICATION: 'qualification',
   OWNER_SETUP: 'owner_setup',
   SYSTEM: 'system',
-});
+} as const);export type GrantSourceValue = (typeof GrantSource)[keyof typeof GrantSource];
 
 /** 邀请状态（由 token/时间字段推导的领域状态，见 INV-01） */
 export const InvitationStatus = Object.freeze({
@@ -46,12 +47,12 @@ export const InvitationStatus = Object.freeze({
   CLAIMED: 'claimed',
   REVOKED: 'revoked',
   EXPIRED: 'expired',
-});
+} as const);export type InvitationStatusValue = (typeof InvitationStatus)[keyof typeof InvitationStatus];
 
 /** 邀请绑定方式；首期固定 verified_primary_contact */
 export const BindingMode = Object.freeze({
   VERIFIED_PRIMARY_CONTACT: 'verified_primary_contact',
-});
+} as const);export type BindingModeValue = (typeof BindingMode)[keyof typeof BindingMode];
 
 /**
  * 稳定业务主体（对应 profiles）。
@@ -80,8 +81,8 @@ export interface Profile {
 /** 当前成员状态记录；每主体最多一条，历史变化写事件 */
 export interface Membership {
   userId: string;
-  status: MembershipStatus[keyof typeof MembershipStatus];
-  joinMethod: JoinMethod[keyof typeof JoinMethod];
+  status: MembershipStatusValue;
+  joinMethod: JoinMethodValue;
   /** 邀请加入时必填且唯一；其他加入方式必须为空 */
   invitationId: string | null;
   joinedAt: string;
@@ -91,11 +92,11 @@ export interface Membership {
 /** 独立授予的能力行 */
 export interface MemberPermission {
   userId: string;
-  permissionCode: PermissionCode[keyof typeof PermissionCode];
+  permissionCode: PermissionCodeValue;
   isActive: boolean;
   grantedBy: string | null;
   grantedAt: string;
-  grantSource: GrantSource[keyof typeof GrantSource];
+  grantSource: GrantSourceValue;
   revokedBy: string | null;
   revokedAt: string | null;
   revokeReason: string | null;
@@ -109,7 +110,7 @@ export interface Invitation {
   id: string;
   tokenHash: string;
   createdBy: string;
-  bindingMode: BindingMode[keyof typeof BindingMode];
+  bindingMode: BindingModeValue;
   /** 首期固定 'email'；仅 pending 非空 */
   boundContactType: 'email' | null;
   /** 规范化已验证主联系方式的 HMAC 摘要；终态必须为空 */

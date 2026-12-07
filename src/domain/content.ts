@@ -15,19 +15,19 @@ export const PostStatus = Object.freeze({
   DRAFT: 'draft',
   PUBLISHED: 'published',
   ARCHIVED: 'archived',
-});
+} as const);export type PostStatusValue = (typeof PostStatus)[keyof typeof PostStatus];
 
 /** 文章可见性；默认 members，public 需经 ADR 开启 */
 export const PostVisibility = Object.freeze({
   MEMBERS: 'members',
   PUBLIC: 'public',
-});
+} as const);export type PostVisibilityValue = (typeof PostVisibility)[keyof typeof PostVisibility];
 
 /** 评论删除表示 */
 export const CommentDeletion = Object.freeze({
   ACTIVE: 'active',
   SOFT_DELETED: 'soft_deleted',
-});
+} as const);export type CommentDeletionValue = (typeof CommentDeletion)[keyof typeof CommentDeletion];
 
 /** 文章（对应 posts） */
 export interface Post {
@@ -44,8 +44,8 @@ export interface Post {
   categoryId: string | null;
   /** 只存对象路径，不依赖永久公开 URL */
   coverImagePath: string | null;
-  status: PostStatus[keyof typeof PostStatus];
-  visibility: PostVisibility[keyof typeof PostVisibility];
+  status: PostStatusValue;
+  visibility: PostVisibilityValue;
   /** 草稿可空；发布时写入 */
   publishedAt: string | null;
   createdAt: string;
