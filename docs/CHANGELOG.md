@@ -2,6 +2,16 @@
 
 所有重要变更按版本和日期记录。文档基线更新不代表产品功能已在代码中实现。
 
+## [Unreleased] - 2026-12-07
+
+### BASE-04 基线盘点正式化
+
+- 新增 `docs/BASELINE-INVENTORY.md`：BASE-04 基线盘点交付物，基于 main `bf041e1` 的只读盘点，合并运行时盘点与类型定义盘点两部分。
+- 关键修正：全仓 Supabase `.select('*')` 实际为 **3 处**（`AuthContext.tsx` L41/L59/L103），此前 V1.1 文档记载「两处」（L41/L103）漏记了首屏路径 L59；`ARCHITECTURE.md`、`IMPLEMENTATION-BACKLOG.md`、`REFACTOR-ROADMAP.md` 三处记载已同步修正，避免 DB-10A 验收标准漏改一处。
+- 盘点其他结论：15 条路由全部无守卫、2 条死链；`MusicLoginQQ` 无任何入向链接但 URL 匿名直访可达且收集 QQ 密码；`NewsSlider`/`MusicEmbed` 为 0 引用死组件；测试 13/13 通过但权限逻辑覆盖为 0；CI 仅对 base=main 的 PR 触发；5 套类型定义互不约束、生产链路 `role` 恒 undefined。
+- `IMPLEMENTATION-BACKLOG.md` 中 BASE-04 状态更新为 DONE (2026-12-07)；文档版本升级：BACKLOG 1.3.0、ARCHITECTURE 2.3.0。
+- 本次仅修改文档，未修改业务代码、未连接云端项目。
+
 ## [Unreleased] - 2026-12-02
 
 ### 安全基线修复（依赖与开发服务器）

@@ -33,6 +33,7 @@ LiveBlog Sphere 正在从本地演示型博客演进为**熟人邀请制的内�
 | [产品与技术决策台账](docs/DECISION-LOG.md) | 决策状态总账 |
 | [V1.1 正式决策基线](docs/DECISION-BASELINE-V1.1.md) | 产品/架构决策、POC/法律门槛与实施顺序 |
 | [后续开发任务清单](docs/IMPLEMENTATION-BACKLOG.md) | 后续开发顺序、依赖、验收和阻塞事项 |
+| [基线盘点（BASE-04）](docs/BASELINE-INVENTORY.md) | main `bf041e1` 只读盘点：select 清查、路由、实验模块可达性、测试/CI、类型冲突 |
 | [重构实施路线图](docs/REFACTOR-ROADMAP.md) | 分阶段实施边界 |
 | [版本变更记录](docs/CHANGELOG.md) | 文档和工程变更记录 |
 | [安全威胁模型](docs/SECURITY-THREAT-MODEL.md) | 资产、攻击者、信任边界、威胁场景和必须通过的安全验证 |

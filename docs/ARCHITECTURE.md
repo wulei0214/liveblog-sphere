@@ -1,7 +1,7 @@
 # LiveBlog Sphere 技术架构说明
 
-- 文档版本：2.2.0
-- 更新日期：2026-12-02
+- 文档版本：2.3.0
+- 更新日期：2026-12-07
 - 产品方向：熟人邀请制内容社区
 - 当前实现状态：本地演示版；云端认证、业务数据和 RLS 尚未完成
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | UI | React 18 + TypeScript | 页面和组件 |
 | 构建 | Vite 5 系列配置 | `package.json` 声明 `vite: ^5.4.1` |
-| 路由 | React Router 6 | 现有路由需后续盘点，不在本次文档任务中迁移 |
+| 路由 | React Router 6 | 已完成盘点（BASE-04）：15 条路由、0 个路由守卫、2 条死链，见 `docs/BASELINE-INVENTORY.md` 第 1 章 §2 |
 | UI 组件 | Tailwind CSS、shadcn/ui、Radix | 当前 UI 基础 |
 | 数据访问 | Repository + `src/lib/database.ts` | 主要通过 localStorage 读写 |
 | 本地认证 | DEV 分支使用本地演示用户和 sessionStorage/localStorage | 固定验证码仅开发演示 |
@@ -166,7 +166,7 @@ Data adapters
 - UPDATE policy 同时包含 `USING` 与 `WITH CHECK`；每个用户可写表必须覆盖 A/B 越权测试。
 - 不使用可由用户编辑的 `user_metadata` 进行授权。唯一获准设计例外是 `public.current_profile_id()`：无参数、仅映射当前 `auth.uid()`、`SECURITY DEFINER`、`SET search_path = ''`、所有对象 schema-qualified、REVOKE PUBLIC/anon 后仅 GRANT authenticated；必须专项安全评审并运行 Supabase Advisors。其他 SECURITY DEFINER 一律另行 ADR。
 - 每个 PR 执行 `npm ci`、`npm test`、`npm run build`、`npm run lint`，报告真实结果。
-- DB-10A 必须在 CORE-02 前全仓扫描 Supabase `.select('*')`，包括 AuthContext.tsx 两处已知调用，改为显式列白名单；DB-05 再以真实 PostgreSQL 验证 RLS 对无客户端列权限内部列的引用行为。
+- DB-10A 必须在 CORE-02 前全仓扫描 Supabase `.select('*')`，包括 AuthContext.tsx 三处已知调用（L41/L59/L103，BASE-04 盘点结论见 `docs/BASELINE-INVENTORY.md`），改为显式列白名单；DB-05 再以真实 PostgreSQL 验证 RLS 对无客户端列权限内部列的引用行为。
 - PGroonga 是中文全文搜索首选，启用前验证扩展可用性、中文检索质量和 RLS 隔离。
 - 本地数据迁移必须用户主动导出/预览/导入；任何登录、同步和账号切换不得自动清空或覆盖 localStorage。
 
