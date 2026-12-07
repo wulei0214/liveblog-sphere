@@ -4,6 +4,15 @@
 
 ## [Unreleased] - 2026-12-07
 
+### CORE-01 统一领域模型
+
+- 新增 `src/domain/identity.ts`：Profile、Membership、MemberPermission、Invitation 领域类型与状态枚举（MembershipStatus、JoinMethod、PermissionCode、GrantSource、InvitationStatus、BindingMode），依据 `DATABASE-DESIGN.md` §4.1-4.5 V1.1 目标模型；不含 password/role/联系方式等废弃字段。
+- 新增 `src/domain/content.ts`：Post（authorId 单列、slug/visibility/publishedAt/deletedAt、contentMarkdown 唯一正文真源、draft/published/archived 无 scheduled）、Comment（独立表形态，parentId 一级回复）、Favorite、Tag、PostTagLink、Category（无 parent_id）。
+- 新增 `src/domain/localRowMappers.js`：本地遗留 Row → 领域模型纯函数映射器，落实 V1.1 迁移映射规则——嵌套 author → authorId、scheduled → draft（不自动转 published）、password/role/email/phone/birthDate/following/likes/comments 等废弃字段丢弃并输出 droppedFields 清单；点赞数组仅映射为收藏预览，不写入 favorites。
+- 新增 `tests/domainRowMappers.test.js`：12 个用例覆盖映射、降级、缺作者抛错、非数组容错与展示角色推导。
+- 不改动任何现有调用方：旧类型（`models/Post.ts`、`repositories/user/types.ts` 等）保持原状，领域模型尚无消费者，接入在 CORE-02 Repository 契约中完成。
+- 验证：`npm test` 25/25（13 旧 + 12 新）、`npm run build`、`npm run lint` 通过。
+
 ### BASE-04 基线盘点正式化
 
 - 新增 `docs/BASELINE-INVENTORY.md`：BASE-04 基线盘点交付物，基于 main `bf041e1` 的只读盘点，合并运行时盘点与类型定义盘点两部分。

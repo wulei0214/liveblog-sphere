@@ -34,7 +34,7 @@
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite | 唯一领域定义；DTO/数据库 Row 分离；不删除未盘点调用方 | BASE-04 |
+| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite | 唯一领域定义；DTO/数据库 Row 分离；不删除未盘点调用方 | DONE (2026-12-07)：`src/domain/`（identity.ts / content.ts）+ 本地遗留 Row 映射器 `localRowMappers.js`；旧调用方未改动，领域模型尚无消费者（CORE-02 接入） |
 | CORE-01A | Repository 依赖注入 | createPostRepository(storage) 等显式依赖 | Repository 不再直接捕获全局 localStorage；可注入隔离存储，不引入通用 ORM | CORE-01 |
 | DB-10A | 客户端列权限静态兼容性 | 全仓 Supabase .select('*') 清查和显式字段白名单 | AuthContext.tsx 三处已知调用（L41/L59/L103，BASE-04 盘点结论见 `docs/BASELINE-INVENTORY.md`）；所有受列级 GRANT 影响查询改为显式列；必须先于 CORE-02 | CORE-01；必须早于 CORE-02 |
 | CORE-02 | Repository 契约 | auth/member/invitation/post/comment/favorite 显式接口、本地 adapter、contract tests | 各 adapter 实现同一契约；本地测试只证明接口/功能行为，不证明安全属性 | CORE-01A, DB-10A |
