@@ -4,3 +4,5 @@
 
 export * from './identity';
 export * from './content';
+export * from './contracts';
+export * from './stateMachines';

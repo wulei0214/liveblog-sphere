@@ -4,6 +4,16 @@
 
 ## [Unreleased] - 2026-12-07
 
+### INV-01 / MEMBER-01 / PERM-01 领域状态机深化
+
+- 新增 `src/domain/stateMachines.ts`：三项任务的纯函数层，衔接 CORE-01 状态表示与 CORE-02 契约：
+  - INV-01：`deriveInvitationStatus`（revoked/expired 标记 > claimed > 过期时间派生 expired > pending 的互斥优先级）、`canTransitionInvitation`（pending 可达三终态，终态不可再转换）、中文文案表；
+  - MEMBER-01：`memberDisplayCapabilities`（active 全开 / suspended 仅保留本人资料更新 / removed 全关，未知状态 fail-closed）、`canViewDirectoryEntry`（仅 active 观察者 + 目标投影可见）、成员与加入方式文案表；
+  - PERM-01：`derivePermissionBooleans`（三项能力独立判定，isActive=false 或撤销时间已到不生效）、`canComposePost` / `canManageCommunity` / `canModerateContent` 组合判定（manage_members 不继承写作与治理能力，落实 §4.5 权限不继承）。
+- 全部为无副作用纯函数：UI 层据此决定界面呈现；真实授权仍是服务端职责，已在文件头声明。
+- 新增 `tests/stateMachines.test.js`：16 个用例（状态推导互斥优先级、转换表正反例、展示能力边界、权限独立性与组合判定）。
+- 验证：`npm test` 64/64（48 旧 + 16 新）、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+
 ### CORE-02 Repository 契约与本地 adapter
 
 - 新增 `src/domain/contracts.ts`：六个显式契约接口（PostRepository / CommentRepository / FavoriteRepository / MemberRepository / InvitationRepository / TaxonomyRepository）+ `RepositoryBundle` 聚合；统一错误模型 `RepositoryError` + `ErrorCode`（not_found/unauthenticated/forbidden/validation/conflict/store_unavailable）；输入 DTO（CreatePostInput 等）与领域类型分离，创建/更新只暴露允许字段。
