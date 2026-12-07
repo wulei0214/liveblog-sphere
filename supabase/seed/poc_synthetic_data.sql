@@ -42,18 +42,19 @@ ON CONFLICT (id) DO NOTHING;
 --    token_hash 为合成 64 位十六进制；POC 中不代表真实凭证。
 -- ---------------------------------------------------------------------------
 INSERT INTO public.invitations
-  (id, token_hash, created_by, binding_mode, bound_contact_type, bound_contact_hash, expires_at, claimed_by, claimed_at, revoked_by, revoked_at, expired_at, note)
+  (id, token_hash, created_by, binding_mode, bound_contact_type, bound_contact_hash, expires_at, created_at, claimed_by, claimed_at, revoked_by, revoked_at, expired_at, note)
 VALUES
   ('a0000000-0000-4000-8000-000000000001', repeat('a', 64), '11111111-1111-4111-8111-111111111111',
-   'verified_primary_contact', 'email', repeat('1', 64), now() + interval '7 days', NULL, NULL, NULL, NULL, NULL, '合成：待领取'),
+   'verified_primary_contact', 'email', repeat('1', 64), now() + interval '7 days', now() - interval '1 day',
+   NULL, NULL, NULL, NULL, NULL, '合成：待领取'),
   ('a0000000-0000-4000-8000-000000000002', repeat('b', 64), '11111111-1111-4111-8111-111111111111',
-   'verified_primary_contact', 'email', NULL, now() + interval '7 days',
+   'verified_primary_contact', NULL, NULL, now() + interval '7 days', now() - interval '3 days',
    '33333333-3333-4333-8333-333333333333', now() - interval '1 day', NULL, NULL, NULL, '合成：已领取（终态已清 HMAC）'),
   ('a0000000-0000-4000-8000-000000000003', repeat('c', 64), '11111111-1111-4111-8111-111111111111',
-   'verified_primary_contact', 'email', NULL, now() + interval '7 days',
+   'verified_primary_contact', NULL, NULL, now() + interval '7 days', now() - interval '4 days',
    NULL, NULL, '11111111-1111-4111-8111-111111111111', now() - interval '2 days', NULL, '合成：已撤销（终态已清 HMAC）'),
   ('a0000000-0000-4000-8000-000000000004', repeat('d', 64), '11111111-1111-4111-8111-111111111111',
-   'verified_primary_contact', 'email', NULL, now() - interval '1 day',
+   'verified_primary_contact', NULL, NULL, now() - interval '1 day', now() - interval '8 days',
    NULL, NULL, NULL, NULL, now() - interval '1 day', '合成：已过期（终态已清 HMAC）')
 ON CONFLICT (id) DO NOTHING;
 
@@ -136,17 +137,22 @@ VALUES
    E'# 归档\n\n归档正文。',
    NULL, NULL, 'archived', 'members', now() - interval '20 days', now() - interval '21 days', now() - interval '15 days', NULL),
 
+  -- publisher 自己的草稿（验证「作者可编辑自己的文章」正向用例）
+  ('e0000000-0000-4000-8000-00000000000a', '22222222-2222-4222-8222-222222222222',
+   '合成文章：publisher 自己的草稿', 'poc-post-publisher-draft',
+   E'# publisher 草稿\n\n用于验证作者本人可编辑自己的文章。',
+   NULL, NULL, 'draft', 'members', NULL, now() - interval '2 days', now() - interval '2 days', NULL),
+
   -- 软删除（30 天恢复期内）
   ('e0000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111',
    '合成文章：软删除', 'poc-post-soft-deleted',
    E'# 软删除\n\n仅作者本人可读，用于验证恢复期读取策略。',
-   NULL, NULL, 'published', 'members', now() - interval '4 days', now() - interval '5 days', now() - interval '1 day', now() - interval '1 day'),
-
-  -- public 可见性（POC 关闭公开发布：用于验证 anon 不可读、客户端不可写 public）
-  ('e0000000-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111',
-   '合成文章：public 标记（负向用例）', 'poc-post-public-flag',
-   E'# public 标记\n\n用于验证 public_posts_enabled=false 时的拒绝行为。',
-   NULL, NULL, 'published', 'public', now() - interval '2 days', now() - interval '2 days', now() - interval '2 days', NULL)
+   NULL, NULL, 'published', 'members', now() - interval '4 days', now() - interval '5 days', now() - interval '1 day', now() - interval '1 day')
+  -- 注意：**不插入 visibility='public' 的文章**。
+  -- 2026-12-07 实测：尝试插入 public 文章被触发器拒绝，报
+  --   "Public post publishing is disabled for this community"
+  -- 这正是 community_settings.public_posts_enabled=false 的预期行为，
+  -- 已作为 C1-01 负向用例（客户端不可写 public）通过。详见 docs/poc/C1-01-execution-pack.md §2。
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.post_tags (post_id, tag_id) VALUES

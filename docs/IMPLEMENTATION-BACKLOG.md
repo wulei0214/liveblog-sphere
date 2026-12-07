@@ -26,8 +26,8 @@
 | BASE-03 | 后端平台 | Supabase Auth/Postgres/Storage/Edge Functions + transaction RPC | C1 验证平台能力；C2 通过前不接真实个人数据 | DECIDED / POC_PENDING |
 | BASE-04 | 当前代码基线盘点 | 盘点报告 `docs/BASELINE-INVENTORY.md`（select 清查、路由、实验模块可达性、测试/CI 矩阵、5 套类型冲突） | 已按 main SHA `bf041e1` 完成只读盘点；CORE-01 等下游任务以执行时 main SHA 复核后再动工 | DONE (2026-12-07) |
 | BASE-05 | 安全基线和滥用防护 | 威胁模型、限流、日志脱敏、密钥/告警规则 | 应用、Auth、SMTP 限制联合验证 | NOT STARTED |
-| C1-01 | 区域/Auth/邮件 POC | 新加坡优先、东京对照；大陆三运营商；OTP；Hook；微信 fragment/手动码；Storage | 独立 POC 项目、合成数据；测试可复现 | PACK_READY (2026-12-07)：`docs/poc/C1-01-execution-pack.md` 测试矩阵（含 [自动]/[人工] 标注）+ `supabase/migrations/0001` + `supabase/seed/poc_synthetic_data.sql`（9 类身份，列名校验 0 错误）+ `docs/poc/poc-test-accounts.md`。**阻塞：需 Supabase 账号创建 POC 项目**（本机无 CLI/token）；三运营商延迟、邮箱送达、微信真机项须人工执行 |
-| C1-02 | PGroonga POC | 扩展可用性、中文/混合语料质量、索引更新和 RLS 搜索隔离报告 | 目标计划/区域支持；不得搜索泄露草稿/隐藏内容 | PACK_READY (2026-12-07)：`docs/poc/C1-02-pgroonga-pack.md`——扩展可用性前置检查、9 类语料要求、tokenizer 对比、9 条 RLS 搜索隔离用例（含草稿/软删/public 负向）、两人评分表与加权阈值。**阻塞：扩展需在 POC 项目实测** |
+| C1-01 | 区域/Auth/邮件 POC | 新加坡优先、东京对照；大陆三运营商；OTP；Hook；微信 fragment/手动码；Storage | 独立 POC 项目、合成数据；测试可复现 | **IN_PROGRESS (2026-12-07)**：POC 项目 `liveblog-poc-2026`（ref `tcldwpnusejqeqaypzoy`）已建；migration 已执行（15 表/23 policy/1071 列授权）；合成 seed 已灌（8 profile + 7 Auth 绑定 + 6 文章 + 3 评论 + 2 收藏 + 4 邀请四态）；**RLS 身份矩阵 7 身份 × 36 用例全通过**；anon/Auth-only fail-closed 通过。未完成：Advisors（API 403 权限不足，需 Dashboard 手跑）、三运营商延迟、OTP 邮件送达、微信真机、Storage 签名 URL。证据：`docs/poc/POC-EXECUTION-2026-12-07.md` |
+| C1-02 | PGroonga POC | 扩展可用性、中文/混合语料质量、索引更新和 RLS 搜索隔离报告 | 目标计划/区域支持；不得搜索泄露草稿/隐藏内容 | **IN_PROGRESS (2026-12-07)**：**PGroonga 可用**（3.2.5，已启用）+ TokenBigram 索引 + `EXPLAIN` 确认走索引；中文分词准确（「暂停作者」精确命中）；搜索不绕过 RLS（anon permission denied / Auth-only 0 行）。**无 zhparser / pg_jieba**。未完成：两人独立质量评分（需第二评审人）、细粒度语料 30 条。证据：`docs/poc/POC-EXECUTION-2026-12-07.md` §3-4 |
 | C2-01 | 合规和数据治理审查 | 数据流、境外接收方、备份目的地、注销/匿名化、日志保留意见 | 法律顾问书面审查；真实个人数据前必须通过 | PACK_READY (2026-12-07)：`docs/poc/C2-01-compliance-pack.md`——10 类数据流台账（含 3 个待决策空白）、14 条审查问卷、签署回填区、工程衔接规则；仓库自查 5.1–5.4 已实测（无真实个人信息、无真实凭据、日志无敏感字段）。**阻塞：需法律顾问书面签署（agent 不可替代）** |
 
 ## 2. 本地领域模型与 Repository

@@ -4,6 +4,17 @@
 
 ## [Unreleased] - 2026-12-07
 
+### POC 首次真实执行（C1-01 / C1-02 第一批）——项目 `tcldwpnusejqeqaypzoy`
+
+- **migration 已执行**：`supabase db push` 成功应用 `20261207000001_poc_identity_content_schema.sql`；实测 **15 张表 / 15 张启用 RLS / 23 条 policy / 1071 条列级授权**；`current_profile_id` 为 SECURITY DEFINER + `search_path=""`；9 个触发器就位。
+- **seed 已灌入**（合成数据）：8 个 profile、7 个合成 `auth.users` 绑定、6 篇文章、3 条评论、2 条收藏、4 个邀请（pending/claimed/revoked/expired 各一）。自检计数逐项与期望一致。
+- **seed 修正 3 处真实约束冲突**：终态邀请须同时清 `bound_contact_type` + `bound_contact_hash`；过期邀请须 `created_at < expires_at`；`visibility='public'` 被触发器拒绝（**正面证据**，移除该 seed 行并记录为负向用例）。
+- **RLS 身份矩阵 36/36 通过**：覆盖 owner / publisher / reader / manager / moderator / suspended / removed，允许与拒绝双用例均实测；含「manage_members 不继承 publish_posts」「suspended 有发布权但不得写作」「owner 不得读他人私人收藏」「内部列 `directory_visible`/`auth_user_id` 不可读」。
+- **fail-closed 验证**：`anon` 全部 `permission denied`；无 profile 的 `authenticated` 全表 0 行、写入被 RLS 拒；对照超级用户可见数据，证明是拦截而非无数据。
+- **C1-02 PGroonga 可用**：3.2.5 已启用，TokenBigram 标题+正文索引，`EXPLAIN` 确认 `Index Scan`；中文分词准确；搜索不绕过 RLS。
+- **未完成（如实记账）**：Advisors（API 403 权限不足，需 Dashboard 手跑）、三运营商延迟、OTP 邮件送达、微信真机、Storage 签名 URL、C1-02 两人独立质量评分、C2 法律审查。
+- 新增 `docs/poc/POC-EXECUTION-2026-12-07.md` 完整执行记录（含全部实测值、发现的偏差、复现命令）。
+
 ### 移除死项目硬编码，Supabase 连接改为环境变量
 
 - `src/integrations/supabase/client.ts`：删除硬编码的已暂停项目 `ppdgfbixivvdpxjhfuva`（URL + anon key），改为 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 环境变量驱动；未配置时回落 `http://127.0.0.1:54321` 并 `console.warn`，**不连接任何云端项目**（fail-loud 而非静默连错项目）。新增导出 `isSupabaseConfigured` 供 UI 提示。

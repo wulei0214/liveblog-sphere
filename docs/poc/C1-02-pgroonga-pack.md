@@ -113,10 +113,16 @@ LIMIT 20;
 
 ## 6. 证据与结论回填
 
+**实测结果回填（2026-12-07，项目 `tcldwpnusejqeqaypzoy`）：**
+
 | 项 | 结果 | 证据 |
 |---|---|---|
-| 扩展可用性（0.1–0.3） | | |
-| tokenizer 选型 | | |
-| 中文质量加权分 | | |
-| RLS 隔离 9 条用例 | | |
-| 结论（可用/不可用/需替代） | | |
+| 扩展可用性（0.1–0.3） | ✅ **可用**，`pgroonga 3.2.5`，已成功启用 | `pg_available_extensions` + `pg_extension` 实查 |
+| 其他可用扩展 | `pg_trgm 1.6`、`vector 0.8.2`；**无 zhparser / pg_jieba** | 同上 |
+| tokenizer 选型 | `TokenBigram`（标题 + 正文各一索引）；中文分词准确（`'暂停作者'` 精确命中 1 篇） | 实测查询 |
+| 索引真实生效 | ✅ `Index Scan using poc_posts_title_pgroonga` + `Index Cond: (title &@~ '合成')` | `EXPLAIN (COSTS OFF)` |
+| 中文质量加权分 | **未评分**——需两人独立评分，本次仅单人功能性验证 | — |
+| RLS 隔离 | ✅ **通过**：`anon` → `permission denied`；`Auth-only` → 0 行；超级用户对照 5 行 | `POC-EXECUTION-2026-12-07.md` §4 |
+| 结论 | **可用**（功能性与隔离验证通过；质量评分待第二位评审人后定论） | — |
+
+> 未完成：§4 的两人独立评分；§3 的 9 条细粒度用例中，草稿/软删/public 与「无权限会话」已覆盖，其余待补。

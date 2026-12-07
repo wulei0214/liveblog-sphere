@@ -36,6 +36,8 @@
 | removed | 无成员区访问 | 全部成员区操作 |
 | Owner | 三项能力 | 仍不得读他人私人收藏（管理员无越权） |
 
+**实测状态（2026-12-07）**：7 个身份 × 36 个用例**全部通过**，逐条结果见 `POC-EXECUTION-2026-12-07.md` §5。未覆盖：Storage 签名 URL、生产客户端（PostgREST）路径——本次用直连 + `SET LOCAL ROLE` 模拟，两者在 RLS 层等价，但 HTTP 层仍建议后续补测。
+
 **证据**：每条给一段实际 SQL/session 输出（成功行数或错误码），不接受「应该可以」。
 
 ## 3. seed 后自检期望值
@@ -55,14 +57,20 @@ SELECT count(*) FROM public.comments;
 SELECT count(*) FROM public.favorites;
 ```
 
-**实测结果回填表：**
+**实测结果回填（2026-12-07，项目 `tcldwpnusejqeqaypzoy`）：**
 
-| 查询 | 期望 | 实际 | 结论 |
+| 查询 | 期望 | 实测 | 结论 |
 |---|---|---|---|
-| memberships 状态分布 | active 5 / suspended 1 / removed 2 | | |
-| 活跃权限分布 | publish 3 / manage 1 / moderate 1 | | |
-| posts 状态×可见性 | published 5 / draft 1 / archived 1 | | |
-| comments / favorites | 3 / 2 | | |
+| memberships 状态分布 | active 5 / suspended 1 / removed 2 | active 5 / suspended 1 / removed 2 | ✅ |
+| 活跃权限分布 | publish 3 / manage **2** / moderate **2** | publish 3 / manage 2 / moderate 2 | ✅ |
+| posts 状态×可见性 | published 3 / draft **2** / archived 1 | published 3 / draft 2 / archived 1 | ✅ |
+| comments / favorites | 3 / 2 | 3 / 2 | ✅ |
+| profiles | 8 | 8 | ✅ |
+| invitations 四态 | pending 1 / claimed 1 / revoked 1 / expired 1 | 1 / 1 / 1 / 1 | ✅ |
+
+> 期望值已于实测后修正两处（原写法有误）：`manage_members` / `moderate_content` 各含 owner，故为 2 而非 1；
+> `published` 因 public 文章被触发器拒绝，实为 3；`draft` 因补了 publisher 自己的草稿，实为 2。
+> 详细证据见 `POC-EXECUTION-2026-12-07.md`。
 
 ## 4. 延迟测试（跨境访问）
 

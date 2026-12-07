@@ -61,12 +61,25 @@
 
 | 文件 | 用途 |
 |---|---|
-| `supabase/migrations/20261207000001_poc_identity_content_schema.sql` | POC 身份+内容 schema（由设计稿 v1.2.0 转换，**未执行**） |
-| `supabase/seed/poc_synthetic_data.sql` | 合成数据 seed，覆盖 9 类验证身份 |
+| **`POC-EXECUTION-2026-12-07.md`** | **首次真实执行记录**（migration/seed/PGroonga/RLS 矩阵全部实测值与未完成项） |
+| `supabase/migrations/20261207000001_poc_identity_content_schema.sql` | POC 身份+内容 schema（**已在 POC 项目执行**） |
+| `supabase/seed/poc_synthetic_data.sql` | 合成数据 seed（**已灌入 POC 项目**） |
 | `docs/poc/poc-test-accounts.md` | Auth 用户创建与 profile 绑定清单 |
 | `docs/poc/C1-01-execution-pack.md` | 区域/Auth/邮件/微信/Storage 测试矩阵与证据模板 |
 | `docs/poc/C1-02-pgroonga-pack.md` | PGroonga 扩展/中文语料/查询质量/RLS 隔离 |
 | `docs/poc/C2-01-compliance-pack.md` | 数据流台账、境外接收方、注销/匿名化、日志保留审查问卷 |
+
+## 3.1 已完成 vs 未完成（2026-12-07 首批）
+
+| 已完成（实测） | 未完成 |
+|---|---|
+| POC 项目创建（`tcldwpnusejqeqaypzoy`） | Advisors（API 403，需 Dashboard 手跑） |
+| migration 执行（15 表 / 23 policy / 1071 列授权） | 三运营商网络延迟 + 东京对照 |
+| 合成 seed + Auth 绑定 7/7 | OTP 邮件送达（QQ/163/126/Outlook/Gmail） |
+| RLS 身份矩阵 36/36 | 微信 iOS/Android fragment |
+| anon / Auth-only fail-closed | Storage 私有桶 + 签名 URL |
+| PGroonga 3.2.5 启用 + 索引 + 中文检索 | C1-02 两人独立质量评分 |
+| — | C2-01 法律顾问书面审查 |
 
 ## 4. 已完成的静态校验（2026-12-07 实测）
 
