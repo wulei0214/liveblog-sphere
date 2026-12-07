@@ -4,6 +4,18 @@
 
 ## [Unreleased] - 2026-12-07
 
+### 移除死项目硬编码，Supabase 连接改为环境变量
+
+- `src/integrations/supabase/client.ts`：删除硬编码的已暂停项目 `ppdgfbixivvdpxjhfuva`（URL + anon key），改为 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 环境变量驱动；未配置时回落 `http://127.0.0.1:54321` 并 `console.warn`，**不连接任何云端项目**（fail-loud 而非静默连错项目）。新增导出 `isSupabaseConfigured` 供 UI 提示。
+- `supabase/config.toml`：`project_id` 由死 ref 改为占位 `REPLACE_WITH_POC_PROJECT_REF`，绑定 POC 时由 `supabase link` 写入。
+- 新增 `.env.example`；**`.gitignore` 补上 `.env` / `.env.*`（此前并未忽略 `.env`，属真实隐患）**，保留 `!.env.example`。
+- 实测验证（构建产物文本比对，两次构建）：
+  - 配置态：`VITE_SUPABASE_URL`/`ANON_KEY` 均正确注入产物；
+  - 未配置态：产物回落 `127.0.0.1:54321`，无上次配置残留、无死 ref；
+  - 全仓扫描：代码/配置中无该 ref 的可执行引用（仅注释保留历史说明）；dev server 仍 HTTP 200。
+- 文档同步：`BASELINE-INVENTORY.md` 的 ref 条目补记后续变更；`ARCHITECTURE.md` §1 补充环境变量驱动说明。
+- 验证：`npm run typecheck`、`npm test` 78/78、`npm run build`、`npm run lint` 全过。
+
 ### 第一梯队 POC 执行包（C1-01 / C1-02 / C2-01）
 
 - 新增 `supabase/migrations/20261207000001_poc_identity_content_schema.sql`：由设计稿 v1.2.0 转换的 POC migration（身份+内容 schema、RLS、列级 grants），头部标注**未执行**与维护规则（先改设计稿再同步 migration）。

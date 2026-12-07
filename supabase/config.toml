@@ -1,1 +1,13 @@
-project_id = "ppdgfbixivvdpxjhfuva"
+# Supabase CLI 配置
+#
+# 本仓库当前**不绑定任何云端项目**。
+# 历史 ref `ppdgfbixivvdpxjhfuva` 已暂停（超过 1 年，Dashboard 无法恢复），
+# 且被 docs/DECISION-BASELINE-V1.1.md 明确列为「不采用」，故不再写入此处。
+#
+# 绑定 POC 项目时执行：
+#   supabase link --project-ref <poc-ref>
+# 该命令会写入真实 project_id。请勿把 Production 项目的 ref 提交进仓库。
+#
+# 前端实际连接地址由 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY 提供（见 .env.example）。
+
+project_id = "REPLACE_WITH_POC_PROJECT_REF"

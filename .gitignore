@@ -27,6 +27,11 @@ dist-ssr
 # 生成过程的中间回执（finalize/browser-check/delivery）不入库
 .archify/
 
+# 环境变量：可能含密钥/项目 ref，禁止提交；示例文件除外
+.env
+.env.*
+!.env.example
+
 # AI 会话记忆/日志（不入库）
 .deepseek-harness/
 .memsearch/

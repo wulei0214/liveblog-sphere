@@ -152,7 +152,7 @@ Data adapters
 
 ## 7. Supabase 项目与环境隔离
 
-- 两个历史 ref wkywjpjfhpyxffsmmgka、ppdgfbixivvdpxjhfuva 均不用于新 POC/Production 环境。
+- 两个历史 ref wkywjpjfhpyxffsmmgka、ppdgfbixivvdpxjhfuva 均不用于新 POC/Production 环境；其中 `ppdgfbixivvdpxjhfuva` 已暂停超 1 年、Dashboard 无法恢复。前端连接改为 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 环境变量驱动（`src/integrations/supabase/client.ts`），未配置时回落本地地址且不连接任何云端项目；`supabase/config.toml` 的 `project_id` 为占位值，绑定 POC 时由 `supabase link` 写入。
 - 先建立独立 POC 项目，以合成数据测试新加坡（首选）和东京（对照）；POC 通过 C1/C2 后另建独立 Production 项目。
 - Supabase 项目创建后不能原地改变区域；改变区域必须迁移到新项目。
 - 未获创建和连接授权前，不执行 supabase link、db pull、db push、migration 或 SQL 写入。
