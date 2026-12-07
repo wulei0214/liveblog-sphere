@@ -610,6 +610,6 @@ src/repositories/userRepository.ts:8-9 ──re-export UserRole/User──▶ C
 | V1.1 禁嵌数组 | `docs/DATABASE-DESIGN.md:18,179` |
 | V1.1 身份分层 | `docs/DATABASE-DESIGN.md:202-208`；SQL `:44-66` |
 | 类型宽松配置 | `tsconfig.app.json:18,19,21`（strict/noUnusedLocals/noImplicitAny 全 false） |
-| Supabase ref 现状 | `src/integrations/supabase/client.ts:6`（`ppdgfbixivvdpxjhfuva.supabase.co`）与 `supabase/config.toml:1`（`project_id = "ppdgfbixivvdpxjhfuva"`）两者一致；仓库 `supabase/` 下**没有任何 migration 文件**（仅有 `config.toml`），即该 schema 未版本化 |
+| Supabase ref 现状 | 盘点时（2026-12-07 基线 `bf041e1`）：`client.ts:6` 与 `config.toml:1` 均硬编码 `ppdgfbixivvdpxjhfuva`；仓库 `supabase/` 无任何 migration，schema 未版本化。**该 ref 已暂停超 1 年、Dashboard 无法恢复**。**后续变更（同日，`fix/supabase-env-config`）**：`client.ts` 改为 `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` 环境变量驱动，未配置时回落 `127.0.0.1:54321`（不连云端）；`config.toml` 改为占位 `REPLACE_WITH_POC_PROJECT_REF`；新增 `.env.example` 并把 `.env*` 加入 `.gitignore` |
 
 > 说明：本文只做静态盘点，未执行 `npm run build` / `tsc`；上述「编译期不报错」的判断依据是 `tsconfig.app.json:18,21` 的显式关闭项与逐行代码形态，不构成构建结论。
