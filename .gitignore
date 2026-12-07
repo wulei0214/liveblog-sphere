@@ -26,3 +26,7 @@ dist-ssr
 # Archify 工作目录：只保留 docs/diagrams 下的成品与可复现源，
 # 生成过程的中间回执（finalize/browser-check/delivery）不入库
 .archify/
+
+# AI 会话记忆/日志（不入库）
+.deepseek-harness/
+.memsearch/

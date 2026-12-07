@@ -3,7 +3,7 @@
  * 微博服务 - 提供微博相关的API调用和数据处理
  */
 
-import { getCurrentUser } from './auth';
+import { getCurrentUser } from '../repositories/userRepository';
 
 /**
  * 微博热搜话题接口定义

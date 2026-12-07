@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { UserCircle, LogOut, Settings, Phone, ShieldCheck } from 'lucide-react';
+import { UserCircle, LogOut, Settings, Phone, ShieldCheck, DatabaseBackup } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -12,11 +12,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
+import LocalMigrationDialog from '@/components/LocalMigrationDialog';
 
 const UserMenu = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const [migrationOpen, setMigrationOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -57,6 +59,9 @@ const UserMenu = () => {
                 <Settings className="mr-2 h-4 w-4" />修改资料
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setMigrationOpen(true)} className="cursor-pointer">
+              <DatabaseBackup className="mr-2 h-4 w-4" />数据导出 / 导入
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
               <LogOut className="mr-2 h-4 w-4" />退出登录
@@ -68,6 +73,7 @@ const UserMenu = () => {
           <Button variant="default" size="sm" className="flex items-center"><Phone className="mr-1 h-4 w-4" />登录</Button>
         </Link>
       )}
+      <LocalMigrationDialog open={migrationOpen} onOpenChange={setMigrationOpen} />
     </div>
   );
 };
