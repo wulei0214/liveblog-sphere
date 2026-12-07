@@ -4,6 +4,15 @@
 
 ## [Unreleased] - 2026-12-07
 
+### CORE-02 Repository 契约与本地 adapter
+
+- 新增 `src/domain/contracts.ts`：六个显式契约接口（PostRepository / CommentRepository / FavoriteRepository / MemberRepository / InvitationRepository / TaxonomyRepository）+ `RepositoryBundle` 聚合；统一错误模型 `RepositoryError` + `ErrorCode`（not_found/unauthenticated/forbidden/validation/conflict/store_unavailable）；输入 DTO（CreatePostInput 等）与领域类型分离，创建/更新只暴露允许字段。
+- 新增 `src/domain/localRepositories.ts`：`createLocalRepositories({storage, idFactory})` 本地 adapter 实现全部契约——可注入隔离存储与确定性 ID 生成器；存储键 `lb2:` 前缀与旧演示数据隔离；Membership/MemberPermission/Favorite 的复合/自然键以 `StoredRow<T>` 映射为存储 id，不污染领域模型。
+- 契约实现要点：posts 软删除后 getById/list 不可见；comments 一级回复限制（二级回复拒绝、跨文章父评论拒绝）；favorites 添加幂等；invitations 完整状态机（pending→claimed/revoked，过期时间校验，tokenHash 64 位十六进制与唯一性，终态清除联系方式 HMAC，领取副作用=建 Profile+Membership+授予 publish_posts）；members 只允许更新本人资料。
+- 新增 `tests/repositoryContracts.test.js`：17 个契约用例，权限相关行为均覆盖允许+拒绝双用例；全部跑在内存隔离存储上，不触碰全局 localStorage。
+- 安全边界（如实声明）：本地 adapter 只验证接口/功能行为；并发原子性、RLS、跨用户隔离、服务端访问封锁不在验证范围，真实授权依赖 Phase D 数据库实施。
+- 验证：`npm test` 48/48（31 旧 + 17 新）、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+
 ### DB-10A 客户端列权限静态兼容性
 
 - `src/contexts/AuthContext.tsx` 三处 `select('*')`（登录态变更 / 首屏 / 手动刷新）全部改为显式列白名单 `PROFILE_COLUMNS = 'id, username, display_name, avatar_url, bio, created_at'`，与 `docs/sql/identity-content-schema-reference.sql` 的 profiles 列级授权（DB-10B）完全一致；内部列 `auth_user_id`/`is_anonymized`/`anonymized_at`/`directory_visible`/`updated_at`/`phone` 不再进入客户端查询。
