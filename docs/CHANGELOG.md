@@ -4,6 +4,15 @@
 
 ## [Unreleased] - 2026-12-07
 
+### 第一梯队 POC 执行包（C1-01 / C1-02 / C2-01）
+
+- 新增 `supabase/migrations/20261207000001_poc_identity_content_schema.sql`：由设计稿 v1.2.0 转换的 POC migration（身份+内容 schema、RLS、列级 grants），头部标注**未执行**与维护规则（先改设计稿再同步 migration）。
+- 新增 `supabase/seed/poc_synthetic_data.sql`：合成数据 seed，覆盖 9 类验证身份（owner/publisher/reader/manager/moderator/suspended/removed/anonymized/Auth-only）与文章/评论/收藏/邀请四态。
+- 新增 `docs/poc/` 执行包：`README.md`（阻塞点与解锁步骤）、`C1-01-execution-pack.md`（区域/Auth/邮件/微信/Storage 矩阵，标注 [自动]/[人工]）、`C1-02-pgroonga-pack.md`（扩展前置检查、中文语料、9 条 RLS 搜索隔离用例、评分表）、`C2-01-compliance-pack.md`（数据流台账、14 条审查问卷、签署区）、`poc-test-accounts.md`（Auth 创建与 profile 绑定）。
+- 实测：seed 列名与 migration 表定义交叉校验 **15 表 / 69 列 0 错误**；C2 自查 5.1–5.4 完成（无真实个人信息、无真实凭据、日志无敏感字段、.env 已忽略）。
+- **未验证事项（如实声明）**：本机无 Docker/psql/Supabase CLI，migration 语法与执行、seed 实际写入、RLS 真实拦截、Advisors 均**未执行**；POC 项目创建需 Supabase 账号身份，agent 无法代办。
+- BACKLOG 中 C1-01/C1-02/C2-01 状态更新为 `PACK_READY`，并写明各自阻塞点。
+
 ### CI 缺口修复（BASE-04 盘点结论 #7/#8 落实）
 
 - `.github/workflows/ci.yml`：
