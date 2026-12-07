@@ -4,6 +4,21 @@
 
 ## [Unreleased] - 2026-12-07
 
+### MIG-01/MIG-02 本地数据导出与幂等导入 + 死代码清理
+
+**死代码清理（ daring 突破，净删 1163 行，功能零破坏）**
+- 删除 0 引用死文件：`NewsSlider`、`MusicEmbed`（BASE-04 盘点的死组件）、`auth/LoginForm` + `auth/RegisterForm`（无任何路由/页面挂载）、`lib/statistics.ts`（0 引用）、`lib/auth.ts`（唯一消费者是已删的 LoginForm）；`databaseSchema.ts` 的 9 个僵尸类型接口删除，仅保留 17 处调用的 `Tables` 枚举；`weiboService` import 路径修正。逐项引用扫描 + test/build/lint/tsc 四道门禁确认零破坏。
+- 记忆目录（.deepseek-harness/.memsearch）移出版本库并加入 .gitignore。
+
+**MIG-01 本地数据导出**
+- 新增 `src/lib/localExport.js`：mig.v1 格式导出（旧 8 表 + `lb2:*` 动态发现），只读不改存储，损坏表原样标记不静默丢弃；`downloadExport` 触发浏览器下载。
+- UI：`LocalMigrationDialog`（用户菜单「数据导出 / 导入」入口）。
+
+**MIG-02 幂等导入**
+- 新增 `src/lib/localImport.js` 两阶段导入：`previewImport` 纯只读预览（逐表新增/冲突/缺 id/损坏报告，损坏表阻止导入）→ `applyImport` 只写新增跳过冲突（写前自动备份且不覆盖既有备份；scheduled→draft 并保留原计划时间于报告；重跑幂等，第二次全跳过内容不变）；`restoreFromBackup` 一键撤销。
+- 对话框含预览报告、scheduled 提醒、备份恢复按钮；导入后刷新页面重新加载。
+- 验证：`npm test` 78/78（64 旧 + 14 新迁移用例）、build、lint、`tsc --noEmit` 全过；端到端模拟（导出→新环境导入→幂等重导→备份恢复）实测通过。
+
 ### INV-01 / MEMBER-01 / PERM-01 领域状态机深化
 
 - 新增 `src/domain/stateMachines.ts`：三项任务的纯函数层，衔接 CORE-01 状态表示与 CORE-02 契约：

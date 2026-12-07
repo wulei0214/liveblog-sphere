@@ -82,8 +82,8 @@
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| MIG-01 | 本地数据导出/备份 | 用户主动下载 JSON/Markdown | 每个浏览器环境独立导出；原始 localStorage 不自动清空/覆盖 | CORE-02 |
-| MIG-02 | 幂等导入 | 预览、冲突报告、逐条错误、幂等导入 | 默认 draft；scheduled→draft 并保留原计划时间；失败可重试；保留原始副本 | MIG-01, CONTENT-01 |
+| MIG-01 | 本地数据导出/备份 | 用户主动下载 JSON/Markdown | 每个浏览器环境独立导出；原始 localStorage 不自动清空/覆盖 | DONE (2026-12-07)：`src/lib/localExport.js`（mig.v1 格式，覆盖旧 8 表 + lb2:* 动态键；导出只读不改存储；损坏表标 `_malformed` 不静默丢弃）；UI 入口 `LocalMigrationDialog`（用户菜单「数据导出/导入」）。Markdown 导出未做（首期 JSON 已满足备份语义，如需再立任务） |
+| MIG-02 | 幂等导入 | 预览、冲突报告、逐条错误、幂等导入 | 默认 draft；scheduled→draft 并保留原计划时间；失败可重试；保留原始副本 | DONE (2026-12-07)：`src/lib/localImport.js` 两阶段设计——`previewImport` 纯只读预览（新增/冲突/缺 id/损坏表逐表报告，损坏表阻止导入）+ `applyImport` 只写新增跳过冲突（写前自动备份 `mig:backup:*` 不覆盖已有备份；scheduled→draft 并在报告保留原计划时间；重跑幂等）；`restoreFromBackup` 撤销路径；端到端模拟（导出→新环境导入→幂等重导→恢复）与 14 个单元用例全过 | MIG-01, CONTENT-01 |
 | MIG-03 | 历史外链图片清理 | Markdown 外链图片扫描与处理报告 | 每条由作者确认；不自动抓取任意 URL；迁移后不自动请求未知外链 | MIG-01 |
 | BACKUP-01 | DB + Storage 双备份 | 每日 DB 逻辑备份与文件对象同步 | 加密、独立凭据、对象 path/size/hash 清单；目的地跨境合规已评估 | DB-02, STORAGE-01, C2-01 |
 | BACKUP-02 | 联合恢复演练 | 实际恢复报告 | 数据库和 Storage 同一恢复点恢复；RPO/RTO 各不超过 24 小时实测；每季度演练、每月校验 | BACKUP-01 |
