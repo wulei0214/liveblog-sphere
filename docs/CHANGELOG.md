@@ -4,6 +4,14 @@
 
 ## [Unreleased] - 2026-12-07
 
+### DB-10A 客户端列权限静态兼容性
+
+- `src/contexts/AuthContext.tsx` 三处 `select('*')`（登录态变更 / 首屏 / 手动刷新）全部改为显式列白名单 `PROFILE_COLUMNS = 'id, username, display_name, avatar_url, bio, created_at'`，与 `docs/sql/identity-content-schema-reference.sql` 的 profiles 列级授权（DB-10B）完全一致；内部列 `auth_user_id`/`is_anonymized`/`anonymized_at`/`directory_visible`/`updated_at`/`phone` 不再进入客户端查询。
+- 白名单行（snake_case）经 `toAppUser` 纯函数映射回 camelCase `AppUser`，全部消费方零改动；查询错误改为显式抛出，不再静默吞掉。
+- 跨行全量复扫：`src/` 下 `.select(` 调用恰为 3 处，全部使用白名单，无 `select('*')` 残留。
+- 已知问题：仓库内 Supabase 生成类型仍是旧 schema（无 `display_name`/`avatar_url`），tsc 会把白名单列误报为 SelectQueryError；暂以 `unknown` 断言绕过并注明，DB-06 类型再生成时彻底解决。
+- 验证：`npm test` 31/31、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+
 ### CORE-01A Repository 依赖注入
 
 - 新增 `src/lib/storageStore.js`：`createStorageStore(storage)` 注入式存储工厂，返回与 `db.*` 等价的方法集，全部读写走注入的 localStorage 兼容存储；可注入内存隔离存储做测试，不引入通用 ORM。
