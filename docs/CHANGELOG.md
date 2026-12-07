@@ -2,6 +2,34 @@
 
 所有重要变更按版本和日期记录。文档基线更新不代表产品功能已在代码中实现。
 
+## [Unreleased] - 2026-12-07
+
+### CORE-01A Repository 依赖注入
+
+- 新增 `src/lib/storageStore.js`：`createStorageStore(storage)` 注入式存储工厂，返回与 `db.*` 等价的方法集，全部读写走注入的 localStorage 兼容存储；可注入内存隔离存储做测试，不引入通用 ORM。
+- `src/lib/database.ts` 重构为「默认全局存储实例」：模块内不再直接调用 localStorage，全部委托工厂创建的全局实例；方法签名、存储键名与 JSON 序列化格式不变，15 处 `import * as db` 调用方无需改动。
+- `src/repositories/postInitialization.ts` 的 localStorage 直读（样例初始化 + 损坏备份）改为参数注入，默认回落全局 localStorage。
+- 领域枚举修正：`src/domain/identity.ts`、`content.ts` 的状态枚举补 `as const` 与 `*Value` 类型别名，修复 `tsc --noEmit` 下 TS2749 错误（此前 vite build 不执行 tsc，CI 亦无 tsc 步骤，故未暴露）。
+- 新增 `tests/storageStore.test.js`：6 个用例（工厂参数校验、CRUD 行为、隔离存储互不串扰、损坏 JSON 容错、无 id 拒写）。
+- 验证：`npm test` 31/31、`npm run build`、`npm run lint`、`tsc --noEmit` 全部通过。
+
+### CORE-01 统一领域模型
+
+- 新增 `src/domain/identity.ts`：Profile、Membership、MemberPermission、Invitation 领域类型与状态枚举（MembershipStatus、JoinMethod、PermissionCode、GrantSource、InvitationStatus、BindingMode），依据 `DATABASE-DESIGN.md` §4.1-4.5 V1.1 目标模型；不含 password/role/联系方式等废弃字段。
+- 新增 `src/domain/content.ts`：Post（authorId 单列、slug/visibility/publishedAt/deletedAt、contentMarkdown 唯一正文真源、draft/published/archived 无 scheduled）、Comment（独立表形态，parentId 一级回复）、Favorite、Tag、PostTagLink、Category（无 parent_id）。
+- 新增 `src/domain/localRowMappers.js`：本地遗留 Row → 领域模型纯函数映射器，落实 V1.1 迁移映射规则——嵌套 author → authorId、scheduled → draft（不自动转 published）、password/role/email/phone/birthDate/following/likes/comments 等废弃字段丢弃并输出 droppedFields 清单；点赞数组仅映射为收藏预览，不写入 favorites。
+- 新增 `tests/domainRowMappers.test.js`：12 个用例覆盖映射、降级、缺作者抛错、非数组容错与展示角色推导。
+- 不改动任何现有调用方：旧类型（`models/Post.ts`、`repositories/user/types.ts` 等）保持原状，领域模型尚无消费者，接入在 CORE-02 Repository 契约中完成。
+- 验证：`npm test` 25/25（13 旧 + 12 新）、`npm run build`、`npm run lint` 通过。
+
+### BASE-04 基线盘点正式化
+
+- 新增 `docs/BASELINE-INVENTORY.md`：BASE-04 基线盘点交付物，基于 main `bf041e1` 的只读盘点，合并运行时盘点与类型定义盘点两部分。
+- 关键修正：全仓 Supabase `.select('*')` 实际为 **3 处**（`AuthContext.tsx` L41/L59/L103），此前 V1.1 文档记载「两处」（L41/L103）漏记了首屏路径 L59；`ARCHITECTURE.md`、`IMPLEMENTATION-BACKLOG.md`、`REFACTOR-ROADMAP.md` 三处记载已同步修正，避免 DB-10A 验收标准漏改一处。
+- 盘点其他结论：15 条路由全部无守卫、2 条死链；`MusicLoginQQ` 无任何入向链接但 URL 匿名直访可达且收集 QQ 密码；`NewsSlider`/`MusicEmbed` 为 0 引用死组件；测试 13/13 通过但权限逻辑覆盖为 0；CI 仅对 base=main 的 PR 触发；5 套类型定义互不约束、生产链路 `role` 恒 undefined。
+- `IMPLEMENTATION-BACKLOG.md` 中 BASE-04 状态更新为 DONE (2026-12-07)；文档版本升级：BACKLOG 1.3.0、ARCHITECTURE 2.3.0。
+- 本次仅修改文档，未修改业务代码、未连接云端项目。
+
 ## [Unreleased] - 2026-12-02
 
 ### 安全基线修复（依赖与开发服务器）

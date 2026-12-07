@@ -1,9 +1,9 @@
 # LiveBlog Sphere 后续开发任务清单
 
-- 版本：1.2.0
-- 日期：2026-12-02
-- 依据：PRD、ARCHITECTURE、DATABASE-DESIGN、SECURITY-THREAT-MODEL、DECISION-LOG、DECISION-BASELINE-V1.1
-- 状态：正式决策基线已形成；下列实施任务尚未据此宣称完成
+- 版本：1.3.0
+- 日期：2026-12-07
+- 依据：PRD、ARCHITECTURE、DATABASE-DESIGN、SECURITY-THREAT-MODEL、DECISION-LOG、DECISION-BASELINE-V1.1、BASELINE-INVENTORY（BASE-04 盘点）
+- 状态：正式决策基线已形成；BASE-04 盘点已完成，其余实施任务尚未据此宣称完成
 
 ## 0. 强制执行规则
 
@@ -24,7 +24,7 @@
 | BASE-01 | Supabase 项目治理 | 不使用两个历史 ref；POC/Production 项目隔离方案 | POC 创建须单独授权；Production 项目在 C1/C2 后另建 | DECIDED / POC_PENDING |
 | BASE-02 | 认证方式 | 邮箱 OTP + 账号恢复配置 | 6 位、10 分钟；邮箱 60 秒间隔、应用层每小时最多 5 次；与 Auth/SMTP 限流叠加测试 | DECIDED / POC_PENDING |
 | BASE-03 | 后端平台 | Supabase Auth/Postgres/Storage/Edge Functions + transaction RPC | C1 验证平台能力；C2 通过前不接真实个人数据 | DECIDED / POC_PENDING |
-| BASE-04 | 当前代码基线盘点 | User/Post 定义及引用、Repository、依赖注入、AuthContext、select、路由、实验模块、测试/CI 矩阵 | 以执行时最新 main SHA 为准，记录文件路径、调用方和证据 | NOT STARTED |
+| BASE-04 | 当前代码基线盘点 | 盘点报告 `docs/BASELINE-INVENTORY.md`（select 清查、路由、实验模块可达性、测试/CI 矩阵、5 套类型冲突） | 已按 main SHA `bf041e1` 完成只读盘点；CORE-01 等下游任务以执行时 main SHA 复核后再动工 | DONE (2026-12-07) |
 | BASE-05 | 安全基线和滥用防护 | 威胁模型、限流、日志脱敏、密钥/告警规则 | 应用、Auth、SMTP 限制联合验证 | NOT STARTED |
 | C1-01 | 区域/Auth/邮件 POC | 新加坡优先、东京对照；大陆三运营商；OTP；Hook；微信 fragment/手动码；Storage | 独立 POC 项目、合成数据；测试可复现 | NOT STARTED |
 | C1-02 | PGroonga POC | 扩展可用性、中文/混合语料质量、索引更新和 RLS 搜索隔离报告 | 目标计划/区域支持；不得搜索泄露草稿/隐藏内容 | NOT STARTED |
@@ -34,9 +34,9 @@
 
 | ID | 任务 | 交付 | 验收标准 | 依赖 |
 |---|---|---|---|---|
-| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite | 唯一领域定义；DTO/数据库 Row 分离；不删除未盘点调用方 | BASE-04 |
-| CORE-01A | Repository 依赖注入 | createPostRepository(storage) 等显式依赖 | Repository 不再直接捕获全局 localStorage；可注入隔离存储，不引入通用 ORM | CORE-01 |
-| DB-10A | 客户端列权限静态兼容性 | 全仓 Supabase .select('*') 清查和显式字段白名单 | 重点核对 AuthContext.tsx 两处已知调用（旧审查位置 L41/L103，以执行时文件为准）；所有受列级 GRANT 影响查询改为显式列；必须先于 CORE-02 | CORE-01；必须早于 CORE-02 |
+| CORE-01 | 统一领域模型 | Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite | 唯一领域定义；DTO/数据库 Row 分离；不删除未盘点调用方 | DONE (2026-12-07)：`src/domain/`（identity.ts / content.ts）+ 本地遗留 Row 映射器 `localRowMappers.js`；旧调用方未改动，领域模型尚无消费者（CORE-02 接入） |
+| CORE-01A | Repository 依赖注入 | createPostRepository(storage) 等显式依赖 | Repository 不再直接捕获全局 localStorage；可注入隔离存储，不引入通用 ORM | DONE (2026-12-07)：`src/lib/storageStore.js` 提供 createStorageStore(storage) 注入式工厂；`lib/database.ts` 的 db.* 导出改为「默认全局实例」（工厂 + localStorage），15 处 `import * as db` 调用方行为不变；`postInitialization.ts` 的 localStorage 读取改为参数注入（默认全局）。显式 createPostRepository(storage) 工厂待 CORE-02 契约设计时落地 |
+| DB-10A | 客户端列权限静态兼容性 | 全仓 Supabase .select('*') 清查和显式字段白名单 | AuthContext.tsx 三处已知调用（L41/L59/L103，BASE-04 盘点结论见 `docs/BASELINE-INVENTORY.md`）；所有受列级 GRANT 影响查询改为显式列；必须先于 CORE-02 | CORE-01；必须早于 CORE-02 |
 | CORE-02 | Repository 契约 | auth/member/invitation/post/comment/favorite 显式接口、本地 adapter、contract tests | 各 adapter 实现同一契约；本地测试只证明接口/功能行为，不证明安全属性 | CORE-01A, DB-10A |
 | INV-01 | 邀请领域状态机 | pending/claimed/revoked/expired 状态表示和 Repository 契约 | 本地仅验证状态、输入输出、错误类型和可预测状态转换；不做客户端安全凭证，不模拟并发消费安全 | CORE-01, CORE-02 |
 | MEMBER-01 | 成员领域状态 | active/suspended/removed 与 join_method | 本地只验证类型与应用展示状态；不声称暂停/移除已封锁服务端访问 | CORE-01, CORE-02 |

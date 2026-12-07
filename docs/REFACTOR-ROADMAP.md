@@ -56,7 +56,7 @@
 1. BASE-04：以执行时最新 main SHA 盘点类型、引用方、Repository、路由、测试、CI 和实验模块调用链。
 2. CORE-01：统一 Profile、Membership、Invitation、MemberPermission、Post、Comment、Favorite；DTO/Row 分离。
 3. CORE-01A：Repository 依赖注入，例如 createPostRepository(storage)，消除全局 localStorage 捕获。
-4. DB-10A：全仓清查 Supabase .select('*')，包括 AuthContext.tsx 两处已知调用；改为显式字段白名单。必须先于 CORE-02。
+4. DB-10A：全仓清查 Supabase .select('*')，包括 AuthContext.tsx 三处已知调用（L41/L59/L103，BASE-04 盘点结论见 `docs/BASELINE-INVENTORY.md`）；改为显式字段白名单。必须先于 CORE-02。
 5. CORE-02：定义 Repository 契约、本地 adapter 和 contract tests。
 6. INV-01/MEMBER-01/PERM-01：本地只表达领域状态、界面状态和功能契约，不模拟邀请并发消费或数据库安全。
 
