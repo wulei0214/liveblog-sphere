@@ -103,36 +103,114 @@ export default async function reportRoutes(app: FastifyInstance): Promise<void> 
     return reply.status(201).send({ ok: true, message: '举报已提交，管理员会尽快处理' });
   });
 
-  /** 举报列表（仅内容管理员） */
+  /** 举报列表（仅内容管理员）：按被举报对象合并，附目标摘要与举报人 */
   app.get('/admin', { preHandler: requirePermission('moderate_content') }, async () => {
-    const result = await query(
-      `SELECT r.id, r.target_type, r.target_id, r.reason, r.detail, r.status,
-              r.created_at, r.resolved_at, r.resolution_note,
-              rp.username AS reporter_username
+    const grouped = await query(
+      `SELECT r.target_type AS "targetType", r.target_id AS "targetId",
+              jsonb_agg(r.reason ORDER BY r.created_at) AS reasons,
+              jsonb_agg(r.detail ORDER BY r.created_at) AS details,
+              count(*)::int AS "reportCount",
+              max(r.created_at)::text AS "latestAt",
+              jsonb_agg(r.id::text ORDER BY r.created_at) AS "reportIds",
+              jsonb_agg(rp.username ORDER BY r.created_at) AS reporters
          FROM reports r
          JOIN profiles rp ON rp.id = r.reporter_id
         WHERE r.status = 'pending'
-        ORDER BY r.created_at DESC
+        GROUP BY r.target_type, r.target_id
+        ORDER BY max(r.created_at) DESC
         LIMIT 100`
     );
 
-    // 附带被举报内容摘要
     const items = [];
-    for (const row of result.rows) {
-      let target: { title?: string; content?: string; status?: string; hidden_at?: Date | null } | null = null;
-      if (row.target_type === 'post') {
+    for (const row of grouped.rows) {
+      let target: Record<string, unknown> | null = null;
+      if (row.targetType === 'post') {
         target = await queryOne(
-          `SELECT title, left(content_markdown, 100) AS content, status, hidden_at FROM posts WHERE id = $1`,
-          [row.target_id]
+          `SELECT title, left(content_markdown, 100) AS content, status,
+                  hidden_at::text AS "hiddenAt"
+             FROM posts WHERE id = $1`,
+          [row.targetId]
         );
       } else {
         target = await queryOne(
-          `SELECT content, hidden_at FROM comments WHERE id = $1`,
-          [row.target_id]
+          `SELECT left(content, 100) AS content, hidden_at::text AS "hiddenAt"
+             FROM comments WHERE id = $1`,
+          [row.targetId]
         );
       }
       items.push({ ...row, target });
     }
+
+    return { items };
+  });
+
+  /** 不予处理（R-01）：必须填说明 ≥5 字 */
+  app.post('/:id/dismiss', { preHandler: requirePermission('moderate_content') }, async (request) => {
+    const { id } = request.params as { id: string };
+    const actorId = request.actor!.profileId!;
+
+    const schema = z.object({ note: z.string().trim().min(5).max(500) });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, 'validation', '说明至少 5 个字');
+
+    const result = await query(
+      `UPDATE reports
+          SET status = 'dismissed', resolved_by = $2, resolved_at = now(), resolution_note = $3
+        WHERE id = $1 AND status = 'pending'`,
+      [id, actorId, parsed.data.note]
+    );
+    if (result.rowCount === 0) throw new HttpError(404, 'not_found', '举报不存在或已处理');
+
+    // 写治理历史（不予处理记录）
+    const target = await queryOne<{ target_type: string; target_id: string }>(
+      `SELECT target_type, target_id FROM reports WHERE id = $1`,
+      [id]
+    );
+    await query(
+      `INSERT INTO moderation_events (target_type, target_id, actor_id, action, reason)
+       VALUES ($1, $2, $3, 'dismissed', $4)`,
+      [target!.target_type, target!.target_id, actorId, parsed.data.note]
+    );
+
+    return { ok: true };
+  });
+
+  /** 已隐藏内容列表（R-01：恢复入口） */
+  app.get('/hidden', { preHandler: requirePermission('moderate_content') }, async (request) => {
+    const q = z
+      .object({ limit: z.coerce.number().int().min(1).max(100).default(100) })
+      .safeParse(request.query);
+    const limit = q.success ? q.data.limit : 100;
+
+    const posts = await query(
+      `SELECT 'post' AS "targetType", p.id AS "targetId", p.title,
+              left(p.content_markdown, 100) AS content,
+              p.hidden_at::text AS "hiddenAt", p.hidden_reason AS "hiddenReason",
+              pr.username AS "authorUsername"
+         FROM posts p
+         JOIN profiles pr ON pr.id = p.author_id
+        WHERE p.hidden_at IS NOT NULL
+        ORDER BY p.hidden_at DESC
+        LIMIT $1`,
+      [limit]
+    );
+
+    const comments = await query(
+      `SELECT 'comment' AS "targetType", c.id AS "targetId",
+              left(c.content, 100) AS content,
+              c.hidden_at::text AS "hiddenAt", c.hidden_reason AS "hiddenReason",
+              pr.username AS "authorUsername"
+         FROM comments c
+         JOIN profiles pr ON pr.id = c.author_id
+        WHERE c.hidden_at IS NOT NULL
+        ORDER BY c.hidden_at DESC
+        LIMIT $1`,
+      [limit]
+    );
+
+    const items = [...posts.rows, ...comments.rows].sort((a, b) =>
+      (b.hiddenAt ?? '').localeCompare(a.hiddenAt ?? '')
+    );
 
     return { items };
   });

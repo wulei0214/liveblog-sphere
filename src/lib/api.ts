@@ -495,6 +495,35 @@ export const taxonomyAdminApi = {
 
 export type ReportReason = 'spam' | 'abuse' | 'illegal' | 'privacy' | 'off_topic' | 'other';
 
+/** 管理端举报列表：按目标合并 */
+export interface AdminReportGroup {
+  targetType: 'post' | 'comment';
+  targetId: string;
+  target: {
+    title?: string;
+    content?: string;
+    status?: string;
+    hiddenAt: string | null;
+  } | null;
+  reportCount: number;
+  reasons: string[];
+  details: string[];
+  reporters: string[];
+  latestAt: string;
+  reportIds: string[];
+}
+
+/** 管理端已隐藏内容列表 */
+export interface HiddenItem {
+  targetType: 'post' | 'comment';
+  targetId: string;
+  title?: string;
+  content?: string;
+  hiddenAt: string;
+  hiddenReason: string;
+  authorUsername: string;
+}
+
 export const reportsApi = {
   create(input: { targetType: 'post' | 'comment'; targetId: string; reason: ReportReason; detail?: string }) {
     return post<{ ok: true; message: string }>('/reports', input);

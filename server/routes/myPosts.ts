@@ -9,6 +9,8 @@ import { z } from 'zod';
 
 import { query, queryOne } from '../db.ts';
 import { HttpError, requireMember } from '../middleware/auth.ts';
+// @ts-expect-error archiver 无类型声明，接口由实际用法保证
+import archiver from 'archiver';
 
 export default async function myPostRoutes(app: FastifyInstance): Promise<void> {
   /** 我的文章（按状态分组） */

@@ -13,7 +13,8 @@
     "test": "node --test",
     "server:dev": "tsx watch server/index.ts",
     "server:start": "tsx server/index.ts",
-    "db:schema": "node scripts/apply-schema.mjs"
+    "db:schema": "node scripts/apply-schema.mjs",
+    "db:migrate": "node scripts/apply-migrations.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

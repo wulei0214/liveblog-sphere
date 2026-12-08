@@ -61,6 +61,36 @@ export const ROUTE_RATE_LIMITS: Record<string, RateLimitRule> = {
     dimension: 'account',
     note: '上传：每小时最多 20 次',
   },
+  'POST /api/password-resets/reset': {
+    limit: 5,
+    windowMillis: 15 * 60_000,
+    dimension: 'ip',
+    note: '重置密码：每 15 分钟最多 5 次，防穷举重置码',
+  },
+  'POST /api/password-resets/reset-code': {
+    limit: 10,
+    windowMillis: 15 * 60_000,
+    dimension: 'account',
+    note: '生成重置码：每 15 分钟最多 10 次，防管理员误操作刷码',
+  },
+  'POST /api/me/deletion': {
+    limit: 3,
+    windowMillis: 15 * 60_000,
+    dimension: 'account',
+    note: '申请注销：每 15 分钟最多 3 次',
+  },
+  'POST /api/me/deletion/cancel': {
+    limit: 5,
+    windowMillis: 15 * 60_000,
+    dimension: 'account',
+    note: '撤销注销：每 15 分钟最多 5 次',
+  },
+  'POST /api/reports': {
+    limit: 5,
+    windowMillis: 60_000,
+    dimension: 'account',
+    note: '举报：每分钟最多 5 条，防灌水举报',
+  },
 };
 
 export const RATE_LIMIT_EXEMPT = new Set<string>(['GET /api/health']);
