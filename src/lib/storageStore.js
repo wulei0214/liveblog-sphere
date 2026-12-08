@@ -1,7 +1,7 @@
 /**
  * 注入式本地存储工厂（CORE-01A）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md CORE-01A、docs/REFACTOR-ROADMAP.md §5 第 3 步。
+ * 依据：docs/后续开发任务清单.md CORE-01A、docs/重构实施路线图.md §5 第 3 步。
  * 目标：Repository 不再直接捕获全局 localStorage，可注入隔离存储做测试与未来切换。
  *
  * 设计：

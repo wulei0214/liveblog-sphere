@@ -1,7 +1,7 @@
 /**
  * 本地数据幂等导入（MIG-02）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md MIG-02——
+ * 依据：docs/后续开发任务清单.md MIG-02——
  * - 预览、冲突报告、逐条错误、幂等导入；
  * - 默认 draft 语义适用于文章（scheduled→draft 保留原计划时间信息在报告中）；
  * - 失败可重试；保留原始副本；绝不自动清空/覆盖 localStorage 中与导入无关的数据。

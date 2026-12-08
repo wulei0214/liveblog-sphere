@@ -1,7 +1,7 @@
 /**
  * 本地数据导出（MIG-01）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md MIG-01——
+ * 依据：docs/后续开发任务清单.md MIG-01——
  * - 用户主动下载 JSON；每个浏览器环境独立导出；
  * - 原始 localStorage 不自动清空/覆盖；本模块只读，绝不写存储。
  *

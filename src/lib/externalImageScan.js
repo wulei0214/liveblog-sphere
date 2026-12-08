@@ -1,7 +1,7 @@
 /**
  * 外链图片扫描（MIG-03）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md MIG-03——
+ * 依据：docs/后续开发任务清单.md MIG-03——
  * 扫描旧演示数据 posts 中的 Markdown 图片与 HTML <img> 标签，
  * 识别外部图片 URL（http/https/协议相对/data URI），为迁移预检提供数据。
  *
