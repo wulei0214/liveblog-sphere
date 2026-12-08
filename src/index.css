@@ -4,15 +4,14 @@
 @tailwind utilities;
 
 /*
- * 视觉基准：jbenergies.com 设计语言（2026-12-08 起）
+ * 视觉基准：jbenergies.com 排版节奏 + 蓝色强调 + 文艺简约背景（2026-12-08）
  * ---------------------------------------------------------------------------
- * 1. 纯白背景 + 中性灰卡，hero 可用深色大图压场
+ * 1. 背景不是纯白：极淡的蓝色 aurora 渐变色斑 + 细网格，营造文艺纸感
  * 2. 文字三级：主 #1a1a1a、次 #666666、分割线 #d2d2d7
- * 3. 单一强调色：青色 Teal（hsl(168 68% 42%)），用于标题收尾词与可交互元素
- * 4. 字体：-apple-system 栈，中文回退 PingFang SC
- * 5. 排版节奏：章节编号（01 / 章节名）、标题两行断行、末行强调色收尾
- * 6. 大量留白 + 细分隔线建立层次，几乎不用阴影
- * 7. 滚动驱动入场（fade-up），hero 一次性级联入场
+ * 3. 单一强调色：蓝色（用户指定；hsl(213 90% 52%)）
+ * 4. 排版节奏：章节编号、标题两行断行、末行强调色收尾
+ * 5. 大量留白 + 细分隔线建立层次，几乎不用阴影
+ * 6. 滚动驱动入场（fade-up），hero 一次性级联入场
  * ---------------------------------------------------------------------------
  */
 
@@ -27,8 +26,8 @@
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 11%;
 
-    /* 强调色：Teal（取自 jbenergies #1ABC9C 一系） */
-    --primary: 168 68% 42%;
+    /* 强调色：蓝色（用户指定 2026-12-08） */
+    --primary: 213 90% 52%;
     --primary-foreground: 0 0% 100%;
 
     /* 灰底层 #f5f5f7 */
@@ -46,18 +45,18 @@
 
     --border: 240 3% 85%;
     --input: 240 3% 85%;
-    --ring: 168 68% 42%;
+    --ring: 213 90% 52%;
 
     --radius: 1.125rem;
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 0 0% 11%;
-    --sidebar-primary: 168 68% 42%;
+    --sidebar-primary: 213 90% 52%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 5% 96%;
     --sidebar-accent-foreground: 0 0% 11%;
     --sidebar-border: 240 3% 85%;
-    --sidebar-ring: 168 68% 42%;
+    --sidebar-ring: 213 90% 52%;
   }
 
   .dark {
@@ -70,7 +69,7 @@
     --popover: 240 4% 9%;
     --popover-foreground: 0 0% 96%;
 
-    --primary: 168 62% 48%;
+    --primary: 213 90% 60%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 240 4% 14%;
@@ -87,16 +86,31 @@
 
     --border: 240 4% 20%;
     --input: 240 4% 20%;
-    --ring: 168 62% 48%;
+    --ring: 213 90% 60%;
 
     --sidebar-background: 240 4% 9%;
     --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 168 62% 48%;
+    --sidebar-primary: 213 90% 60%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 4% 14%;
     --sidebar-accent-foreground: 0 0% 96%;
     --sidebar-border: 240 4% 20%;
-    --sidebar-ring: 168 62% 48%;
+    --sidebar-ring: 213 90% 60%;
+  }
+
+  /* 暗色主题背景：夜空渐变 + 网格 */
+  .dark body {
+    background-image: linear-gradient(
+      180deg,
+      hsl(216 40% 9%) 0%,
+      hsl(0 0% 4%) 72%
+    );
+  }
+  .dark body::before {
+    background-image:
+      radial-gradient(hsl(213 70% 70% / 0.07) 1.2px, transparent 1.2px),
+      linear-gradient(hsl(213 50% 70% / 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(213 50% 70% / 0.04) 1px, transparent 1px);
   }
 }
 
@@ -119,6 +133,47 @@
     font-size: 17px;
     line-height: 1.47;
     letter-spacing: -0.01em;
+    /* 文艺简约背景由页面级 .aurora-bg 承载（body fixed 渐变在部分渲染器不可见） */
+  }
+
+  /* 文艺装饰层：天空渐变 + 圆点阵 + 网格，绝对定位于页面顶部 */
+  .aurora-bg {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background-image: linear-gradient(
+      180deg,
+      hsl(206 85% 93%) 0%,
+      hsl(211 75% 95.5%) 30%,
+      hsl(0 0% 100%) 68%
+    );
+  }
+  /* 圆点阵纹理 */
+  .aurora-bg::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(hsl(213 70% 45% / 0.12) 1.4px, transparent 1.4px),
+      linear-gradient(hsl(213 60% 40% / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(213 60% 40% / 0.07) 1px, transparent 1px);
+    background-size: 26px 26px, 44px 44px, 44px 44px;
+    mask-image: linear-gradient(180deg, black 0%, black 40%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, black 0%, black 40%, transparent 100%);
+  }
+  /* 大圆形柔光色斑 */
+  .aurora-bg::after {
+    content: '';
+    position: absolute;
+    top: -220px;
+    right: -160px;
+    width: 560px;
+    height: 560px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, hsl(213 90% 70% / 0.22) 0%, hsl(199 85% 72% / 0.12) 45%, transparent 70%);
   }
 
   /* 苹果式标题：大、紧、粗 */

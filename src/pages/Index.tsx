@@ -111,9 +111,10 @@ const Index = () => {
     <>
       <Navbar />
 
-      {/* Hero —— jbenergies 式：eyebrow 引导行 + 三行断行标题，末行强调色收尾 */}
-      <section className="border-b border-border">
-        <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-20 sm:px-8 sm:pb-20 sm:pt-28">
+      {/* Hero —— jbenergies 式：eyebrow 引导行 + 三行断行标题，末行强调色收尾；文艺背景层 */}
+      <section className="relative border-b border-border">
+        <div className="aurora-bg" aria-hidden />
+        <div className="relative mx-auto w-full max-w-6xl px-6 pb-16 pt-20 sm:px-8 sm:pb-20 sm:pt-28">
           <div className="animate-rise">
             <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
               <span className="h-px w-10 bg-border" aria-hidden />
