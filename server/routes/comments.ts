@@ -11,7 +11,7 @@ import { query, queryOne } from '../db.ts';
 import { HttpError, optionalAuth, requireMember } from '../middleware/auth.ts';
 
 const createSchema = z.object({
-  content: z.string().trim().min(1).max(4000),
+  content: z.string().trim().min(10, "评论至少 10 个字").max(4000),
   parentId: z.string().uuid().nullable().optional(),
 });
 

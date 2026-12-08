@@ -71,12 +71,12 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
     if (viewer.isActiveMember && viewer.profileId) {
       // 成员看：全部已发布文章（自己与他人的）
       // 自己的草稿 / 归档 / 软删除不进内容流，统一走「我的文章」页面
-      where = `(p.deleted_at IS NULL AND p.status = 'published')`;
+      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.hidden_at IS NULL)`;
     } else if (viewer.profileId) {
       // 非 active 成员：只能看 public（当前 public 关闭 → 实际为空）
-      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')`;
+      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public' AND p.hidden_at IS NULL)`;
     } else {
-      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')`;
+      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public' AND p.hidden_at IS NULL)`;
     }
 
     if (categoryId) {
@@ -139,15 +139,19 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
       status: string;
       visibility: string;
       deleted_at: Date | null;
-    }>(`SELECT id, author_id, status, visibility, deleted_at FROM posts WHERE id::text = $1 OR slug = $1`, [id]);
+      hidden_at: Date | null;
+      hidden_reason: string | null;
+      title: string;
+    }>(`SELECT id, author_id, status, visibility, deleted_at, hidden_at, hidden_reason, title FROM posts WHERE id::text = $1 OR slug = $1`, [id]);
 
     if (!post) throw new HttpError(404, 'not_found', '文章不存在');
 
     const isAuthor = viewer.profileId !== null && post.author_id === viewer.profileId;
+    const isHidden = post.hidden_at !== null;
     const visibleToMember =
-      viewer.isActiveMember && post.deleted_at === null && post.status === 'published';
+      viewer.isActiveMember && post.deleted_at === null && post.status === 'published' && !isHidden;
     const visibleToAnon =
-      post.deleted_at === null && post.status === 'published' && post.visibility === 'public';
+      post.deleted_at === null && post.status === 'published' && post.visibility === 'public' && !isHidden;
 
     if (!isAuthor && !visibleToMember && !visibleToAnon) {
       throw new HttpError(404, 'not_found', '文章不存在');

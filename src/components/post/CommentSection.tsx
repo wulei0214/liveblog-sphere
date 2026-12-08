@@ -54,6 +54,10 @@ const CommentSection: React.FC<CommentSectionProps> = ({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = content.trim();
+    if (trimmed.length < 10) {
+      toast({ title: '评论至少 10 个字', variant: 'destructive' });
+      return;
+    }
     if (!trimmed || submitting) return;
 
     setSubmitting(true);

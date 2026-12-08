@@ -26,6 +26,8 @@ import uploadRoutes from './routes/uploads.ts';
 import favoriteRoutes from './routes/favorites.ts';
 import myPostRoutes from './routes/myPosts.ts';
 import taxonomyRoutes from './routes/taxonomy.ts';
+import reportRoutes from './routes/moderation.ts';
+import notificationRoutes from './routes/notifications.ts';
 
 const app = Fastify({
   logger: {
@@ -84,6 +86,8 @@ await app.register(uploadRoutes, { prefix: '/api/uploads' });
 await app.register(favoriteRoutes, { prefix: '/api/favorites' });
 await app.register(myPostRoutes, { prefix: '/api/my-posts' });
 await app.register(taxonomyRoutes, { prefix: '/api/taxonomy' });
+await app.register(reportRoutes, { prefix: '/api/reports' });
+await app.register(notificationRoutes, { prefix: '/api/notifications' });
 
 // 开发模式下由后端托管前端静态文件；生产由 nginx 托管
 const webRoot = resolve(process.cwd(), env.webRoot);

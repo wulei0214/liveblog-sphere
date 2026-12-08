@@ -15,6 +15,7 @@ import DesktopNav from "./navbar/DesktopNav";
 import UserMenu from "./navbar/UserMenu";
 import MobileMenu from "./navbar/MobileMenu";
 import ThemeToggle from "./ThemeToggle";
+import NotificationBell from "./NotificationBell";
 
 /**
  * 页面顶部导航栏组件
@@ -42,6 +43,9 @@ const Navbar = () => {
 
           {/* 右侧工具栏 */}
           <div className="flex items-center gap-2">
+            {/* 通知 */}
+            <NotificationBell />
+
             {/* 主题切换 */}
             <ThemeToggle />
             

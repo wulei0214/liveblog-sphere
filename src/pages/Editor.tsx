@@ -157,7 +157,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
     if (autoTimer.current) clearTimeout(autoTimer.current);
     autoTimer.current = setTimeout(() => {
       if (dirtyRef.current && canSave) void save({ silent: true });
-    }, 3000);
+    }, 10_000);
   };
 
   /* 离开提示 */

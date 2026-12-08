@@ -9,7 +9,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { ArrowLeft, Bookmark, BookmarkCheck, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Loader2, Trash2 } from 'lucide-react';
+import ReportDialog from '@/components/ReportDialog';
 import { api, ApiError, type ApiPostDetail, type ApiComment } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -27,6 +28,7 @@ const Post = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [favorited, setFavorited] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const isAuthor = Boolean(user && post && user.id === post.author_id);
   const canCollect = Boolean(user && user.membershipStatus === 'active');
@@ -227,9 +229,9 @@ const Post = () => {
             </div>
           )}
 
-          {/* 收藏（所有 active 成员可用） */}
+          {/* 收藏与举报（所有 active 成员可用） */}
           {!isAuthor && canCollect && (
-            <div className="mt-6">
+            <div className="mt-6 flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleToggleFavorite}
@@ -242,6 +244,14 @@ const Post = () => {
               >
                 {favorited ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
                 {favorited ? '已收藏' : '收藏'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              >
+                <Flag size={14} />
+                举报
               </button>
             </div>
           )}
@@ -283,6 +293,13 @@ const Post = () => {
           currentUserId={user?.id ?? null}
         />
       </article>
+
+      <ReportDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        targetType="post"
+        targetId={post.id}
+      />
     </>
   );
 };

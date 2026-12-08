@@ -490,6 +490,62 @@ export const taxonomyAdminApi = {
 };
 
 /* ------------------------------------------------------------------ */
+/* 举报（C-11）                                                          */
+/* ------------------------------------------------------------------ */
+
+export type ReportReason = 'spam' | 'abuse' | 'illegal' | 'privacy' | 'off_topic' | 'other';
+
+export const reportsApi = {
+  create(input: { targetType: 'post' | 'comment'; targetId: string; reason: ReportReason; detail?: string }) {
+    return post<{ ok: true; message: string }>('/reports', input);
+  },
+  adminList() {
+    return get<{ items: Array<Record<string, unknown>> }>('/reports/admin');
+  },
+  hide(input: { targetType: 'post' | 'comment'; targetId: string; reason: string }) {
+    return post<{ ok: true; message: string }>('/reports/hide', input);
+  },
+  restore(input: { targetType: 'post' | 'comment'; targetId: string; note?: string }) {
+    return post<{ ok: true; message: string }>('/reports/restore', input);
+  },
+  history(targetType: 'post' | 'comment', targetId: string) {
+    type HistoryItem = { action: string; reason: string; created_at: string };
+    return get<{ items: HistoryItem[] }>(`/reports/history/${targetType}/${targetId}`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 通知（C-13）                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface ApiNotification {
+  id: string;
+  type: 'reply' | 'moderation';
+  payload: Record<string, unknown> | null;
+  read_at: string | null;
+  created_at: string;
+  actor_username: string | null;
+  actor_display_name: string | null;
+  post_uuid: string | null;
+  post_title: string | null;
+}
+
+export const notificationsApi = {
+  unreadCount() {
+    return get<{ count: number }>('/notifications/unread-count');
+  },
+  list() {
+    return get<{ items: ApiNotification[]; unread: number }>('/notifications');
+  },
+  markRead(id: string) {
+    return post<{ ok: true }>(`/notifications/${id}/read`);
+  },
+  markAllRead() {
+    return post<{ ok: true; marked: number }>('/notifications/read-all');
+  },
+};
+
+/* ------------------------------------------------------------------ */
 /* 上传                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -540,6 +596,8 @@ export const api = {
   favorites: favoritesApi,
   myPosts: myPostsApi,
   taxonomyAdmin: taxonomyAdminApi,
+  reports: reportsApi,
+  notifications: notificationsApi,
 };
 
 export default api;
