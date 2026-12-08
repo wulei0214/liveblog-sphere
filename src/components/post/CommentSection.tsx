@@ -57,11 +57,11 @@ const CommentSection: React.FC<CommentSectionProps> = ({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = content.trim();
-    if (trimmed.length < 10) {
-      toast({ title: '评论至少 10 个字', variant: 'destructive' });
+    if (!trimmed) {
+      toast({ title: '评论内容不能为空', variant: 'destructive' });
       return;
     }
-    if (!trimmed || submitting) return;
+    if (submitting) return;
 
     setSubmitting(true);
     try {
@@ -124,8 +124,8 @@ const CommentSection: React.FC<CommentSectionProps> = ({
 
   const saveEdit = async (id: string) => {
     const trimmed = editText.trim();
-    if (trimmed.length < 10) {
-      toast({ title: '评论至少 10 个字', variant: 'destructive' });
+    if (!trimmed) {
+      toast({ title: '评论内容不能为空', variant: 'destructive' });
       return;
     }
     setSavingEdit(true);
@@ -205,7 +205,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
             <button
               type="button"
               onClick={() => void saveEdit(node.id)}
-              disabled={savingEdit || editText.trim().length < 10}
+              disabled={savingEdit || !editText.trim()}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
             >
               {savingEdit && <Loader2 size={12} className="animate-spin" />}

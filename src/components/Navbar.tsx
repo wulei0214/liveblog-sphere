@@ -2,11 +2,11 @@
 /**
  * Navbar 组件
  * 网站顶部导航栏，提供各页面的导航链接和用户登录状态显示
+ * 样式走主题令牌（bg-background/72 玻璃拟态），亮暗模式自动适配
  */
 import React, { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Menu, X } from "lucide-react";
-import { useTheme } from "../contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 
 // 导入拆分的子组件
@@ -21,18 +21,10 @@ import NotificationBell from "./NotificationBell";
  * 页面顶部导航栏组件
  */
 const Navbar = () => {
-  const { theme } = useTheme();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // 根据主题确定导航栏样式
-  const navbarBgClass = theme === 'dark'
-    ? "bg-[#1a1d2d] border-b border-gray-800"
-    : "bg-white/90 backdrop-blur-md shadow-md";
-
   return (
-    <div
-      className={`fixed top-0 left-0 right-0 z-50 ${navbarBgClass}`}
-    >
+    <div className="glassmorphism fixed top-0 left-0 right-0 z-50">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="flex items-center justify-between h-16">
           {/* 网站Logo/名称 */}

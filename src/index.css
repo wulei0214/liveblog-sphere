@@ -176,6 +176,25 @@
     background: radial-gradient(circle, hsl(213 90% 70% / 0.22) 0%, hsl(199 85% 72% / 0.12) 45%, transparent 70%);
   }
 
+  /* 深色模式：换夜空渐变变体，避免亮色天空蓝在暗底刺眼 */
+  .dark .aurora-bg {
+    background-image: linear-gradient(
+      180deg,
+      hsl(216 45% 12%) 0%,
+      hsl(220 40% 8%) 40%,
+      transparent 72%
+    );
+  }
+  .dark .aurora-bg::before {
+    background-image:
+      radial-gradient(hsl(213 70% 70% / 0.09) 1.4px, transparent 1.4px),
+      linear-gradient(hsl(213 60% 60% / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(213 60% 60% / 0.05) 1px, transparent 1px);
+  }
+  .dark .aurora-bg::after {
+    background: radial-gradient(circle, hsl(213 90% 55% / 0.16) 0%, hsl(199 80% 50% / 0.08) 45%, transparent 70%);
+  }
+
   /* 苹果式标题：大、紧、粗 */
   h1, h2, h3, h4, h5, h6 {
     @apply font-semibold;
@@ -247,7 +266,7 @@
   }
 
   .glassmorphism {
-    @apply border-b border-border/60 bg-background/72 backdrop-blur-xl;
+    @apply border-b border-border/60 bg-background/70 backdrop-blur-xl;
   }
 
   .hairline {

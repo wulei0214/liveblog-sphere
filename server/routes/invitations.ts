@@ -16,6 +16,25 @@ const createSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 
+/**
+ * 生成缩短版邀请码：13 字节随机 → 20 字符 Crockford Base32。
+ * 排除 I/L、O、U 等易混淆字符，展示与手输都不易出错；
+ * 13 字节 ≈ 104 bit 熵，对抗离线穷举（服务端还有 verify 限流）绰绰有余。
+ */
+const INVITE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford，无 I L O U
+function generateInvitationCode(): string {
+  const bytes = randomBytes(13);
+  // 将 13 字节（104 bit）映射到 20 字符 × 5 bit = 100 bit，剩余位丢弃
+  let bits = 0n;
+  for (const b of bytes) bits = (bits << 8n) | BigInt(b);
+  let code = '';
+  for (let i = 0; i < 20; i++) {
+    code += INVITE_ALPHABET[Number(bits & 31n)];
+    bits >>= 5n;
+  }
+  return code;
+}
+
 export default async function invitationRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requirePermission('manage_members') };
 
@@ -26,8 +45,8 @@ export default async function invitationRoutes(app: FastifyInstance): Promise<vo
     const { expiresInDays, note } = parsed.data;
     const creatorId = request.actor!.profileId!;
 
-    // 高熵邀请码：24 字节 → 48 字符 hex
-    const code = randomBytes(24).toString('hex');
+    // 缩短版邀请码：13 字节 → 20 字符 Crockford Base32（无易混淆字符）
+    const code = generateInvitationCode();
     const codeHash = createHash('sha256').update(code).digest('hex');
 
     const invitation = await withTransaction(async (client) => {

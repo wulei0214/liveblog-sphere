@@ -73,25 +73,19 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     }
     localStorage.setItem('useSystemTheme', String(isSystemTheme));
     
-    // 统一更新文档根元素和body类名，确保背景颜色统一
+    // 统一更新文档根元素和body类名；背景颜色全部交给 index.css 的
+    // --background / .dark body 主题令牌管理，不再写内联样式
+    // （旧实现硬编码 #1a1d2d 会压住深色夜空渐变，导致与首页割裂）
     document.documentElement.classList.remove('light', 'dark');
     document.body.classList.remove('light', 'dark');
-    
+    document.documentElement.style.backgroundColor = '';
+    document.body.style.backgroundColor = '';
+    document.documentElement.style.color = '';
+    document.body.style.color = '';
+
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
       document.body.classList.add('dark');
-      
-      // 为深色模式设置统一的深色背景
-      document.documentElement.style.backgroundColor = '#1a1d2d';
-      document.body.style.backgroundColor = '#1a1d2d';
-      document.documentElement.style.color = 'white';
-      document.body.style.color = 'white';
-    } else {
-      // 亮色模式恢复默认背景和文字颜色
-      document.documentElement.style.backgroundColor = '';
-      document.body.style.backgroundColor = '';
-      document.documentElement.style.color = '';
-      document.body.style.color = '';
     }
   }, [theme, isSystemTheme]);
 
