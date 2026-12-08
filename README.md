@@ -1,69 +1,128 @@
 # LiveBlog Sphere
 
-LiveBlog Sphere 正在从本地演示型博客演进为**熟人邀请制的内容社区**。核心场景是成员创作和发布文章、阅读交流、评论与收藏。
+一个**邀请制的内容社区**：成员通过邀请码加入，发布文章、阅读交流、评论与收藏。
 
-> **当前状态：本地演示版本，尚未接入正式云端业务数据库。** 固定验证码、演示管理员账号和浏览器本地数据只用于 localhost 体验；不得部署到公网或存放真实用户资料。本文档中的数据库 SQL 是设计参考稿，不是已执行的 Supabase migration。
+- **当前状态：已自托管上线**（腾讯云 · 上海，Ubuntu 22.04）。使用自有 PostgreSQL 与 Node 后端，不依赖任何第三方 BaaS。
+- 演示地址：`http://43.142.250.57/`（大陆服务器，无域名/无 HTTPS）
 
-## 产品规则（已确认）
+---
 
-- 首期仅通过邀请加入，不开放自行注册；每个邀请凭证单次使用。
-- 通过邀请加入并完成验证的成员，默认获得创作和发布文章权限。
-- 所有用户使用统一的社区成员身份；`publish_posts` 是独立权限，不设置互斥的读者账号和作者账号。
-- 后续开放自行注册时，新注册用户默认可以阅读、评论和收藏，但不会自动获得发布权限；可通过管理员审批或未来发布资格机制获得。
-- 文章默认仅有效社区成员可见；公开发布默认关闭。
-- 收藏是私人关系，独立于点赞；首期不把点赞、关注、私信纳入核心范围。
+## 技术栈
 
-## 当前技术与数据边界
+| 层 | 技术 | 说明 |
+|---|---|---|
+| 前端 | React 18 + Vite + Tailwind + shadcn/ui | Apple 官网式视觉基准 |
+| 后端 | Node 22 + Fastify 5 | `server/` 目录 |
+| 数据库 | PostgreSQL 16 | 本机，仅监听 127.0.0.1 |
+| 认证 | 自建（scrypt + httpOnly cookie session） | 不用 Supabase |
+| 部署 | nginx :80/:8080 + systemd | SPA 静态托管 + `/api` 反代 |
 
-- 前端：React 18、TypeScript、Vite、React Router、Tailwind CSS、shadcn/ui。
-- 数据访问：现有 Repository 层；当前核心数据仍主要由 `localStorage` / `sessionStorage` 提供。
-- Supabase SDK 和客户端代码已存在，但不代表正式认证、业务表、RLS 或云端数据迁移已完成。
-- `supabase/` 当前只有 `config.toml`，仓库中尚无正式 migration。
-- 两个历史 Supabase ref（`wkywjpjfhpyxffsmmgka`、`ppdgfbixivvdpxjhfuva`）均不用于新环境；V1.1 采用独立 POC 项目和独立 Production 项目。两个新项目尚未创建，禁止根据旧配置自动连接或写入。
-- `package.json` 当前版本字段与文档中的 v0.3.2 记录不一致；该版本对齐任务不属于本次文档基线提交。
+## 目录结构
+
+```
+server/          后端（Fastify 路由、中间件、认证）
+db/schema.sql    数据库 schema（唯一真源）
+src/             前端（网页应用）
+  lib/api.ts     前端 API 客户端（与后端契约对齐）
+  pages/         页面
+  components/    组件
+docs/            需求、架构、决策、POC 记录
+supabase/        历史设计参考稿（已弃用，仅存档）
+```
+
+## 本地开发
+
+```bash
+# 1. 安装依赖
+npm ci
+
+# 2. 配置环境（复制 .env.example 后填写 DATABASE_URL / SESSION_SECRET）
+cp .env.example .env
+
+# 3. 初始化数据库（需要本机 PostgreSQL 16）
+npm run db:schema
+
+# 4. 启动后端（:3000）
+npm run server:dev
+
+# 5. 启动前端（:8080，另开终端）
+npm run dev
+```
+
+## 验证
+
+```bash
+npm run typecheck   # tsc --noEmit（前端）
+npx tsc --noEmit -p server/tsconfig.json   # 后端类型检查
+npm test            # 单元与契约测试
+npm run build       # 生产构建
+npm run lint        # ESLint
+```
+
+## 生产部署（腾讯云 Ubuntu 22.04）
+
+```bash
+# 后端
+sudo systemctl enable --now liveblog-api
+
+# 前端（构建后上传 dist）
+npm run build
+rsync -av dist/ ubuntu@<host>:/opt/liveblog/web/
+```
+
+关键路径：
+- 后端：`/opt/liveblog/server`（systemd: `liveblog-api`）
+- 前端：`/opt/liveblog/web`（nginx root）
+- 上传：`/opt/liveblog/uploads`
+- 配置：`/opt/liveblog/.env`（600）
+
+## 产品规则
+
+- **邀请制**：仅通过邀请码加入，每个邀请码单次使用、7 天有效。
+- **默认获得发布权**：受邀成员完成注册后自动获得 `publish_posts`。
+- **成员可见**：已发布文章默认仅 active 成员可见；`public_posts_enabled` 当前为 `false`。
+- **三项独立权限**：`publish_posts` / `manage_members` / `moderate_content`，互不继承。
+- **私人收藏**：仅本人可读，管理员无越权。
+- **软删除 30 天**：文章与评论删除后 30 天内可恢复。
+- **评论最多一级回复**：数据库触发器强制。
+
+## 权限矩阵
+
+| 操作 | 未登录 | 普通成员 | 有发布权 | 管理员 |
+|---|---:|---:|---:|---:|
+| 读成员可见文章 | 否 | 是 | 是 | 是 |
+| 评论 / 收藏 | 否 | 是 | 是 | 是 |
+| 创建 / 编辑 / 发布文章 | 否 | 否 | 是 | 视权限 |
+| 管理邀请与成员 | 否 | 否 | 否 | 是 |
+| 查看他人私人收藏 | 否 | 否 | 否 | **否** |
+
+## 安全说明
+
+- 授权由**服务端中间件**执行（`server/middleware/auth.ts`），不依赖前端状态。
+- 会话 token 只存 SHA-256 于数据库，cookie 为 `httpOnly`。
+- 密码使用 Node 内置 `scrypt` 加盐哈希。
+- 上传文件类型白名单、大小限制、文件名随机化。
+- `.env`、密钥、上传文件均不入版本库。
+
+## 已知限制
+
+- 无域名 → 仅 IP 访问，**无 HTTPS**（大陆服务器备案限制）。
+- 无邮件服务 → **忘记密码需登录后自助修改**，无邮件找回。
+- 图片上限 2 MB（带宽 4 Mbps），用户名创建后不可修改。
+- 无分页（列表上限 100 条），孤儿图片不自动清理。
 
 ## 文档索引
 
 | 文档 | 用途 |
 |---|---|
-| [产品需求基线](docs/PRODUCT-REQUIREMENTS.md) | 定位、首期范围、邀请加入、身份与权限、可见性及验收规则 |
-| [技术架构](docs/ARCHITECTURE.md) | 当前实现、目标分层、数据边界和安全原则 |
-| [数据库设计](docs/DATABASE-DESIGN.md) | 表结构、字段、关系、索引、事务流程和 RLS 设计 |
-| [SQL 参考稿](docs/sql/identity-content-schema-reference.sql) | PostgreSQL/Supabase 初始关系模型的 DDL 与基础 RLS 示例；仅作设计参考 |
-| [产品与技术决策台账](docs/DECISION-LOG.md) | 决策状态总账 |
-| [V1.1 正式决策基线](docs/DECISION-BASELINE-V1.1.md) | 产品/架构决策、POC/法律门槛与实施顺序 |
-| [后续开发任务清单](docs/IMPLEMENTATION-BACKLOG.md) | 后续开发顺序、依赖、验收和阻塞事项 |
-| [基线盘点（BASE-04）](docs/BASELINE-INVENTORY.md) | main `bf041e1` 只读盘点：select 清查、路由、实验模块可达性、测试/CI、类型冲突 |
-| [重构实施路线图](docs/REFACTOR-ROADMAP.md) | 分阶段实施边界 |
-| [版本变更记录](docs/CHANGELOG.md) | 文档和工程变更记录 |
-| [安全威胁模型](docs/SECURITY-THREAT-MODEL.md) | 资产、攻击者、信任边界、威胁场景和必须通过的安全验证 |
-| [历史路线图归档](docs/archive/REFACTOR-ROADMAP-v1.0-2026-10-30.md) | 旧版实施路线与已完成任务记录（仅作历史查阅） |
-| [历史变更记录归档](docs/archive/CHANGELOG-pre-2026-11-30.md) | PR #5 基线重写前的历史变更记录 |
-| [本地演示登录说明](docs/LOCAL-DEMO-GUIDE.md) | 仅用于本地开发体验 |
-
-## 开发与验证
-
-```bash
-npm ci
-npm test
-npm run build
-npm run lint
-npm run dev
-```
-
-Windows PowerShell 若执行策略拦截 `npm.ps1`，可使用 `npm.cmd`。
-
-## 当前不得执行的操作
-
-1. 不得根据文档中的候选 ref 自动连接或修改 Supabase 项目。
-2. 不得将 SQL 参考稿直接粘贴到生产数据库执行；必须先确认项目、环境、迁移顺序并通过评审。
-3. 不得把 `user_metadata`、浏览器 localStorage 的 `role` 或前端隐藏按钮作为生产授权依据。
-4. 不得在开放注册前增加公开注册入口；不得把未来自注册用户自动赋予 `publish_posts`。
-5. 不得把成员可见文章、草稿或私人收藏暴露到匿名 API、RSS、SEO 页面或缓存。
-6. 不得为了迁移而直接删除现有本地演示数据或批量重写旧模型。
-7. 登录、同步、导入、退出或账号切换不得自动清空/覆盖 localStorage。
-8. POC 项目只使用合成数据，不承载真实个人信息；Production 必须在 C1/C2 后另行创建。
+| [产品需求](docs/PRODUCT-REQUIREMENTS.md) | 定位、范围、权限、验收 |
+| [技术架构](docs/ARCHITECTURE.md) | 分层、数据边界、安全原则 |
+| [数据库设计](docs/DATABASE-DESIGN.md) | 表结构、约束、RLS 设计参考 |
+| [决策基线](docs/DECISION-BASELINE-V1.1.md) | 24 条 ADR 决策总账 |
+| [实施清单](docs/IMPLEMENTATION-BACKLOG.md) | 任务状态与依赖 |
+| [变更记录](docs/CHANGELOG.md) | 版本与工程变更 |
+| [POC 执行记录](docs/poc/POC-EXECUTION-2026-12-07.md) | Supabase POC 实测（已弃用该路线） |
 
 ## 提交规范
 
-采用 Conventional Commits。每次开发 PR 必须列明需求编号、修改文件、数据结构影响、实际测试命令及结果、权限负向用例、风险和未完成事项。未经负责人批准不得合并到 `main`。
+Conventional Commits，中文提交信息。一次提交只做一件事，不提交生成物、密钥、上传文件。
