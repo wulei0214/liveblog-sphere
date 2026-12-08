@@ -9,9 +9,11 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { Download, Upload, ShieldAlert } from 'lucide-react';
+import { Download, Upload, ShieldAlert, ImageUp, AlertTriangle } from 'lucide-react';
 import { buildExportDocument, downloadExport, defaultExportFilename } from '@/lib/localExport';
 import { previewImport, applyImport, restoreFromBackup } from '@/lib/localImport';
+import { scanExternalImages } from '../lib/externalImageScan';
+import { Badge } from '@/components/ui/badge';
 
 /**
  * 本地数据导出/导入对话框（MIG-01/MIG-02 UI 入口）
@@ -27,6 +29,33 @@ interface LocalMigrationDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface ExternalImage {
+  url: string;
+  line: number | null;
+  kind: 'http' | 'https' | 'protocolRelative' | 'dataUri';
+}
+interface ExternalScanPost {
+  id: string;
+  title: string;
+  images: ExternalImage[];
+}
+type ExternalScanResult = {
+  posts: ExternalScanPost[];
+  summary: {
+    totalPosts: number;
+    postsWithExternal: number;
+    totalImages: number;
+    byKind: { http: number; https: number; protocolRelative: number; dataUri: number };
+  };
+};
+
+const KIND_LABEL: Record<ExternalImage['kind'], string> = {
+  http: 'http',
+  https: 'https',
+  protocolRelative: '协议相对',
+  dataUri: 'data URI',
+};
+
 type PreviewReport = ReturnType<typeof previewImport>;
 type PreviewTableEntry = PreviewReport['tables'][string] & {
   kind: string;
@@ -40,6 +69,8 @@ const LocalMigrationDialog: React.FC<LocalMigrationDialogProps> = ({ open, onOpe
   const [preview, setPreview] = useState<PreviewReport | null>(null);
   const [pendingDoc, setPendingDoc] = useState<{ format: string; tables: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scanState, setScanState] = useState<'idle' | 'error' | 'done'>('idle');
+  const [scanResult, setScanResult] = useState<ExternalScanResult | null>(null);
   const { toast } = useToast();
 
   const reset = () => {
@@ -127,6 +158,35 @@ const LocalMigrationDialog: React.FC<LocalMigrationDialogProps> = ({ open, onOpe
     if (restored > 0) setTimeout(() => window.location.reload(), 800);
   };
 
+  const handleScanExternalImages = () => {
+    try {
+      const raw = window.localStorage.getItem('posts');
+      let parsed: unknown;
+      try {
+        parsed = raw === null ? undefined : JSON.parse(raw);
+      } catch {
+        throw new Error('本地 posts 数据已损坏，无法解析');
+      }
+      if (!Array.isArray(parsed)) throw new Error('未找到有效的本地文章数据（posts 表不存在或格式不正确）');
+      const posts = (parsed as Record<string, unknown>[]).map((p) => ({
+        id: typeof p.id === 'string' || typeof p.id === 'number' ? String(p.id) : '',
+        title: typeof p.title === 'string' ? p.title : '',
+        content: typeof p.content === 'string' ? p.content : '',
+      }));
+      const result = scanExternalImages(posts);
+      setScanResult(result);
+      setScanState('done');
+    } catch (error) {
+      setScanResult(null);
+      setScanState('error');
+      toast({
+        title: '扫描失败',
+        description: error instanceof Error ? error.message : '请稍后重试',
+        variant: 'destructive',
+      });
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
@@ -186,6 +246,68 @@ const LocalMigrationDialog: React.FC<LocalMigrationDialogProps> = ({ open, onOpe
             <span>
               导出文件包含本地全部数据（含演示凭据），请妥善保管。登录/退出/切换账号不会自动清空本地数据。
             </span>
+          </div>
+
+          <div className="rounded-md border p-3 space-y-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">外链图片扫描</p>
+              <p className="text-xs text-muted-foreground">
+                扫描本地文章中的外部图片链接（http/https/协议相对/data URI），仅作报告，不做任何修改。
+              </p>
+            </div>
+            <Button onClick={handleScanExternalImages} className="w-full" variant="outline">
+              <ImageUp className="mr-2 h-4 w-4" />扫描外链图片
+            </Button>
+
+            {scanState === 'error' && (
+              <p className="text-xs text-red-700 dark:text-red-400">
+                读取本地文章数据失败，可点击上方按钮重试。
+              </p>
+            )}
+
+            {scanState === 'done' && scanResult && (
+              <div className="space-y-2 text-sm">
+                <p className="text-xs text-muted-foreground">
+                  共扫描 {scanResult.summary.totalPosts} 篇 / {scanResult.summary.postsWithExternal} 篇含外链 /
+                  共 {scanResult.summary.totalImages} 张外链图
+                  （http {scanResult.summary.byKind.http}、https {scanResult.summary.byKind.https}、
+                  协议相对 {scanResult.summary.byKind.protocolRelative}、
+                  data URI {scanResult.summary.byKind.dataUri}）
+                </p>
+                {scanResult.summary.totalImages === 0 ? (
+                  <p className="text-xs text-muted-foreground">未发现外链图片</p>
+                ) : (
+                  <div className="space-y-2">
+                    {scanResult.posts
+                      .filter((p) => p.images.length > 0)
+                      .map((p) => (
+                        <div key={p.id} className="rounded border p-2 space-y-1">
+                          <p className="text-xs font-medium truncate">{p.title || p.id}</p>
+                          {p.images.map((img, idx) => (
+                            <div key={`${p.id}-${idx}`} className="flex items-start gap-2 text-xs">
+                              {img.kind === 'dataUri' && (
+                                <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                              )}
+                              <span className="break-all text-muted-foreground flex-1">{img.url}</span>
+                              {img.line != null && <span className="shrink-0 text-muted-foreground">第 {img.line} 行</span>}
+                              <Badge
+                                variant={img.kind === 'dataUri' ? 'destructive' : 'secondary'}
+                                className="shrink-0"
+                              >
+                                {img.kind === 'dataUri' ? 'data URI（需人工确认）' : KIND_LABEL[img.kind]}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground border-t pt-2">
+              本功能为只读扫描与报告，不自动抓取、不自动修改任何内容；是否处理每条外链由作者自行确认。
+            </p>
           </div>
         </div>
 
