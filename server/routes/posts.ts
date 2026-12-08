@@ -99,13 +99,14 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
       isActiveMember: request.actor?.membershipStatus === 'active',
     };
 
+    // 用 id::text 比较：避免 `id = $1 OR slug = $1` 使参数被推断为 text 后与 uuid 冲突
     const post = await queryOne<{
       id: string;
       author_id: string;
       status: string;
       visibility: string;
       deleted_at: Date | null;
-    }>(`SELECT id, author_id, status, visibility, deleted_at FROM posts WHERE id = $1 OR slug = $1`, [id]);
+    }>(`SELECT id, author_id, status, visibility, deleted_at FROM posts WHERE id::text = $1 OR slug = $1`, [id]);
 
     if (!post) throw new HttpError(404, 'not_found', '文章不存在');
 

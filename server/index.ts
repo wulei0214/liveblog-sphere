@@ -48,6 +48,10 @@ app.setErrorHandler((error, request, reply) => {
   if (pgCode === '23503') return reply.status(409).send({ error: 'conflict', message: '关联数据不存在或被引用' });
   if (pgCode === '23514') return reply.status(400).send({ error: 'validation', message: '数据不满足约束' });
   if (pgCode === 'P0001') return reply.status(400).send({ error: 'validation', message: (error as Error).message });
+  // 非法 UUID / 类型不匹配：客户端参数问题，不应是 500
+  if (pgCode === '22P02' || pgCode === '42883') {
+    return reply.status(400).send({ error: 'invalid_argument', message: '请求参数格式不正确' });
+  }
 
   request.log.error({ err: error }, '未处理的服务端错误');
   return reply.status(500).send({ error: 'internal', message: '服务器内部错误' });
