@@ -39,6 +39,12 @@ export const env = {
 
   /** 是否信任反向代理的 X-Forwarded-*（部署在 nginx 后面时 true） */
   trustProxy: process.env.TRUST_PROXY === 'true',
+
+  /**
+   * 会话 cookie 是否要求 HTTPS。
+   * 生产已启用 HTTPS，必须为 true；仅当纯 HTTP 调试时才设为 false。
+   */
+  cookieSecure: process.env.COOKIE_SECURE !== 'false',
 } as const;
 
 if (env.sessionSecret.length < 32) {

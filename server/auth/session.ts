@@ -96,8 +96,9 @@ export const purgeExpiredSessions = async (): Promise<number> => {
 export const sessionCookieOptions = (expiresAt: Date) => ({
   httpOnly: true,
   sameSite: 'lax' as const,
-  // HTTP 部署（IP:8080）下不能设 secure=true，否则浏览器不保存
-  secure: false,
+  // HTTPS 部署下必须为 true（防中间人截获会话）；
+  // 本地 http://localhost 开发时 Chrome 仍允许 Secure cookie，故默认 true。
+  secure: env.cookieSecure,
   path: '/',
   expires: expiresAt,
 });
