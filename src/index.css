@@ -4,89 +4,99 @@
 @tailwind utilities;
 
 /*
- * 字体说明：不再从 Google Fonts 加载（国内无法访问，会导致字体回退）。
- * 使用系统字体栈：中文走 PingFang/微软雅黑/鸿蒙，英文走 Inter（若系统有）或系统无衬线。
+ * 视觉基准：Apple 官网风格
+ * ---------------------------------------------------------------------------
+ * 1. 纯白背景 + 中性灰卡（#f5f5f7），不用暖色/彩色底
+ * 2. 文字三级：主 #1d1d1f、次 #6e6e73、分割线 #d2d2d7
+ * 3. 单一强调色：Apple Blue #0071e3，只用于可交互元素
+ * 4. 字体：SF Pro / -apple-system 栈，中文回退 PingFang SC
+ * 5. 大字号 + 紧字距（tracking-tight）营造标题气势
+ * 6. 几乎不用阴影，用留白、灰底层与细边框建立层次
+ * 7. 圆角：卡片 18px，按钮胶囊形
+ * ---------------------------------------------------------------------------
  */
+
 @layer base {
   :root {
-    /* 暖白底 + 墨绿强调：比冷灰更有质感，接近成熟写作产品的克制风格 */
-    --background: 40 25% 98.5%;
-    --foreground: 160 18% 12%;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 160 18% 12%;
+    --card-foreground: 0 0% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 160 18% 12%;
+    --popover-foreground: 0 0% 11%;
 
-    --primary: 158 45% 22%;
-    --primary-foreground: 40 30% 98%;
+    /* Apple Blue */
+    --primary: 211 100% 44%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 150 12% 94%;
-    --secondary-foreground: 158 25% 18%;
+    /* 灰底层 #f5f5f7 */
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 0 0% 11%;
 
-    --muted: 40 12% 94%;
-    --muted-foreground: 160 8% 42%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 0 0% 44%;
 
-    --accent: 158 30% 93%;
-    --accent-foreground: 158 35% 18%;
+    --accent: 240 5% 96%;
+    --accent-foreground: 0 0% 11%;
 
-    --destructive: 0 72% 48%;
+    --destructive: 4 90% 58%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 40 12% 89%;
-    --input: 40 12% 89%;
-    --ring: 158 45% 30%;
+    --border: 240 3% 85%;
+    --input: 240 3% 85%;
+    --ring: 211 100% 44%;
 
-    --radius: 0.625rem;
+    --radius: 1.125rem;
 
-    --sidebar-background: 40 20% 97%;
-    --sidebar-foreground: 160 12% 25%;
-    --sidebar-primary: 158 45% 22%;
-    --sidebar-primary-foreground: 40 30% 98%;
-    --sidebar-accent: 158 25% 94%;
-    --sidebar-accent-foreground: 158 30% 18%;
-    --sidebar-border: 40 12% 89%;
-    --sidebar-ring: 158 45% 30%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 11%;
+    --sidebar-primary: 211 100% 44%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 5% 96%;
+    --sidebar-accent-foreground: 0 0% 11%;
+    --sidebar-border: 240 3% 85%;
+    --sidebar-ring: 211 100% 44%;
   }
 
   .dark {
-    --background: 165 20% 8%;
-    --foreground: 40 20% 96%;
+    --background: 0 0% 0%;
+    --foreground: 0 0% 96%;
 
-    --card: 165 18% 11%;
-    --card-foreground: 40 20% 96%;
+    --card: 240 4% 9%;
+    --card-foreground: 0 0% 96%;
 
-    --popover: 165 18% 11%;
-    --popover-foreground: 40 20% 96%;
+    --popover: 240 4% 9%;
+    --popover-foreground: 0 0% 96%;
 
-    --primary: 158 50% 62%;
-    --primary-foreground: 165 30% 10%;
+    --primary: 211 100% 52%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 165 14% 16%;
-    --secondary-foreground: 40 20% 96%;
+    --secondary: 240 4% 14%;
+    --secondary-foreground: 0 0% 96%;
 
-    --muted: 165 14% 16%;
-    --muted-foreground: 160 10% 62%;
+    --muted: 240 4% 14%;
+    --muted-foreground: 0 0% 62%;
 
-    --accent: 165 20% 18%;
-    --accent-foreground: 158 40% 80%;
+    --accent: 240 4% 14%;
+    --accent-foreground: 0 0% 96%;
 
-    --destructive: 0 62% 45%;
+    --destructive: 4 80% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 165 14% 20%;
-    --input: 165 14% 20%;
-    --ring: 158 45% 55%;
+    --border: 240 4% 20%;
+    --input: 240 4% 20%;
+    --ring: 211 100% 52%;
 
-    --sidebar-background: 165 18% 10%;
-    --sidebar-foreground: 40 15% 92%;
-    --sidebar-primary: 158 50% 62%;
-    --sidebar-primary-foreground: 165 30% 10%;
-    --sidebar-accent: 165 16% 16%;
-    --sidebar-accent-foreground: 40 15% 92%;
-    --sidebar-border: 165 14% 20%;
-    --sidebar-ring: 158 45% 55%;
+    --sidebar-background: 240 4% 9%;
+    --sidebar-foreground: 0 0% 96%;
+    --sidebar-primary: 211 100% 52%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 4% 14%;
+    --sidebar-accent-foreground: 0 0% 96%;
+    --sidebar-border: 240 4% 20%;
+    --sidebar-ring: 211 100% 52%;
   }
 }
 
@@ -98,85 +108,109 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', 'Inter var', -apple-system, BlinkMacSystemFont, 'Segoe UI',
-      'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'HarmonyOS Sans SC', sans-serif;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    /* Apple SF Pro 优先，中文回退 PingFang SC / 微软雅黑 */
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+      'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    font-size: 17px;
+    line-height: 1.47;
+    letter-spacing: -0.01em;
   }
 
-  /* 标题不再使用衬线（衬线字体在国内不可靠），改用紧字距的高字重 */
+  /* 苹果式标题：大、紧、粗 */
   h1, h2, h3, h4, h5, h6 {
-    @apply font-semibold tracking-tight;
-    font-family: inherit;
+    @apply font-semibold;
+    letter-spacing: -0.022em;
+    line-height: 1.08;
   }
 
-  /* 正文排版 */
+  /* ---------------------------------------------------------------------
+   * 排版：文章正文
+   * ------------------------------------------------------------------- */
   .prose {
-    @apply max-w-none text-[1.0625rem] leading-[1.85];
+    @apply max-w-none;
+    font-size: 1.0625rem;
+    line-height: 1.72;
+    color: hsl(var(--foreground) / 0.88);
   }
 
-  .prose h1, .prose h2, .prose h3 {
-    @apply mt-10 mb-4 scroll-mt-24;
-  }
+  .prose h1 { @apply mt-14 mb-5 text-[2rem] font-semibold; }
+  .prose h2 { @apply mt-12 mb-4 text-[1.625rem] font-semibold; }
+  .prose h3 { @apply mt-9 mb-3 text-[1.25rem] font-semibold; }
 
-  .prose p {
-    @apply my-5;
-  }
+  .prose p { @apply my-5; }
+
+  .prose ul { @apply my-5 list-disc space-y-2 pl-6; }
+  .prose ol { @apply my-5 list-decimal space-y-2 pl-6; }
 
   .prose img {
-    @apply rounded-lg my-8;
+    @apply my-8 w-full rounded-[1.125rem];
   }
 
   .prose blockquote {
-    @apply border-l-2 border-primary/40 pl-5 italic text-muted-foreground my-6;
+    @apply my-8 border-l-2 border-foreground/20 pl-5 text-muted-foreground;
+    font-style: normal;
   }
 
   .prose code {
-    @apply rounded bg-muted px-1.5 py-0.5 text-[0.9em];
+    @apply rounded-md bg-secondary px-1.5 py-0.5 text-[0.9em];
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
   }
 
   .prose pre {
-    @apply rounded-lg bg-muted p-4 overflow-x-auto my-6;
+    @apply my-6 overflow-x-auto rounded-[1.125rem] bg-secondary p-5 text-sm;
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
   }
+
+  .prose pre code { @apply bg-transparent p-0; }
 
   .prose a {
-    @apply text-primary underline underline-offset-4 decoration-primary/30 hover:decoration-primary;
+    @apply text-primary underline-offset-4 hover:underline;
   }
 
-  /* 页面容器 */
+  .prose hr { @apply my-12 border-border; }
+
+  /* ---------------------------------------------------------------------
+   * 布局与通用类
+   * ------------------------------------------------------------------- */
   .page-container {
-    @apply mx-auto w-full max-w-6xl px-5 sm:px-8 py-10 min-h-[calc(100vh-4rem)];
+    @apply mx-auto w-full max-w-6xl px-6 py-12 sm:px-8;
   }
 
-  /* 卡片悬停：轻微上浮 + 柔和阴影，不用生硬的 translate */
-  .card-hover {
-    @apply transition-[box-shadow,transform] duration-300 ease-out;
+  /* 苹果式卡片：无重阴影，靠灰底/细边框与留白 */
+  .card-apple {
+    @apply rounded-[1.125rem] border border-border/60 bg-card transition-all duration-300 ease-out;
   }
-  .card-hover:hover {
+  .card-apple:hover {
+    @apply border-border;
     transform: translateY(-2px);
-    box-shadow: 0 12px 28px -12px hsl(var(--foreground) / 0.18), 0 2px 6px -2px hsl(var(--foreground) / 0.08);
+    box-shadow: 0 8px 30px -12px hsl(0 0% 0% / 0.12);
   }
 
   .glassmorphism {
-    @apply border border-border/60 bg-background/80 backdrop-blur-md;
+    @apply border-b border-border/60 bg-background/72 backdrop-blur-xl;
   }
 
-  input::placeholder {
-    @apply text-muted-foreground/70;
-  }
-
-  /* 细线分隔 */
   .hairline {
-    @apply border-t border-border/70;
+    @apply border-t border-border;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-muted-foreground/60;
+  }
+
+  /* 选中文本用品牌蓝 */
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
   }
 }
 
 @layer utilities {
-  /* 多行截断 */
   .line-clamp-2 {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -190,15 +224,43 @@
     overflow: hidden;
   }
 
-  /* 渐变文字（用于 Hero 标题强调） */
-  .text-gradient {
-    background: linear-gradient(120deg, hsl(var(--primary)), hsl(158 40% 40%));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  /* 标题超大字号 + 负字距（Hero 用） */
+  .text-hero {
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 600;
   }
 
-  .shadow-soft {
-    box-shadow: 0 1px 2px hsl(var(--foreground) / 0.04), 0 8px 24px -12px hsl(var(--foreground) / 0.12);
+  .text-display {
+    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    line-height: 1.1;
+    letter-spacing: -0.028em;
+    font-weight: 600;
   }
+
+  .shadow-apple {
+    box-shadow: 0 4px 20px -8px hsl(0 0% 0% / 0.1);
+  }
+
+  /* 渐显动画：苹果官网常见的入场效果 */
+  .animate-rise {
+    animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .delay-1 { animation-delay: 0.06s; }
+  .delay-2 { animation-delay: 0.12s; }
+  .delay-3 { animation-delay: 0.18s; }
+  .delay-4 { animation-delay: 0.24s; }
 }

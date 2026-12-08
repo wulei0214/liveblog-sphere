@@ -21,20 +21,19 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				// 系统字体栈：不依赖外部字体 CDN（国内 Google Fonts 不可用，会导致字体回退）
+				// Apple 风字体栈：SF Pro 优先，中文回退 PingFang；不依赖外部 CDN
 				sans: [
-					'Inter',
-					'Inter var',
 					'-apple-system',
 					'BlinkMacSystemFont',
+					'SF Pro Display',
+					'SF Pro Text',
 					'Segoe UI',
 					'PingFang SC',
 					'Hiragino Sans GB',
 					'Microsoft YaHei',
-					'HarmonyOS Sans SC',
 					'sans-serif',
 				],
-				serif: ['Georgia', 'Songti SC', 'SimSun', 'serif'],
+				mono: ['ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'monospace'],
 			},
 			colors: {
 				border: 'hsl(var(--border))',
