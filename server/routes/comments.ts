@@ -83,6 +83,41 @@ export default async function commentRoutes(app: FastifyInstance): Promise<void>
   });
 
   /** 删除评论（本人或内容治理权限） */
+  /** 编辑评论（S-02）：仅作者本人，发表后 15 分钟内；数据库触发器强制窗口与作者 */
+  app.patch('/comments/:id', { preHandler: requireMember }, async (request) => {
+    const { id } = request.params as { id: string };
+    const actorId = request.actor!.profileId!;
+
+    const schema = z.object({
+      content: z.string().trim().min(10, '评论至少 10 个字').max(4000),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, 'validation', parsed.error.issues[0]?.message ?? '评论不合法');
+
+    const comment = await queryOne<{ author_id: string; deleted_at: Date | null; created_at: Date }>(
+      `SELECT author_id, deleted_at, created_at FROM comments WHERE id = $1`,
+      [id]
+    );
+    if (!comment || comment.deleted_at) throw new HttpError(404, 'not_found', '评论不存在');
+    if (comment.author_id !== actorId) throw new HttpError(403, 'forbidden', '只能编辑自己的评论');
+
+    const withinWindow = Date.now() - new Date(comment.created_at).getTime() <= 15 * 60_000;
+    if (!withinWindow) throw new HttpError(400, 'edit_window_expired', '评论发表超过 15 分钟，不能编辑');
+
+    try {
+      const updated = await queryOne<{ id: string; edited_at: Date | null }>(
+        `UPDATE comments SET content = $2 WHERE id = $1 RETURNING id, edited_at`,
+        [id, parsed.data.content]
+      );
+      return { ok: true, editedAt: updated?.edited_at };
+    } catch (error) {
+      const message = (error as Error).message;
+      if (message.includes('15 minutes')) throw new HttpError(400, 'edit_window_expired', '评论发表超过 15 分钟，不能编辑');
+      throw error;
+    }
+  });
+
+  /** 删除评论（仅作者本人，或内容治理） */
   app.delete('/comments/:id', { preHandler: requireMember }, async (request) => {
     const { id } = request.params as { id: string };
     const actorId = request.actor!.profileId!;

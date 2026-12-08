@@ -7,8 +7,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { query } from '../db.ts';
-import { requireMember } from '../middleware/auth.ts';
+import { query, queryOne } from '../db.ts';
+import { HttpError, requireMember } from '../middleware/auth.ts';
 
 export default async function myPostRoutes(app: FastifyInstance): Promise<void> {
   /** 我的文章（按状态分组） */
@@ -64,4 +64,45 @@ export default async function myPostRoutes(app: FastifyInstance): Promise<void> 
       },
     };
   });
-}
+  /** 导出单篇文章（Markdown，S-06） */
+  app.get('/export/:id', { preHandler: requireMember }, async (request, reply) => {
+    const authorId = request.actor!.profileId!;
+    const { id } = request.params as { id: string };
+
+    const post = await queryOne(
+      `SELECT p.title, p.slug, p.content_markdown, p.published_at, p.created_at,
+              pr.username AS author_username, pr.display_name AS author_display_name,
+              c.name AS category_name,
+              COALESCE((SELECT string_agg(t.name, ' ' ORDER BY t.name)
+                          FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+                         WHERE pt.post_id = p.id), '') AS tag_names
+         FROM posts p
+         JOIN profiles pr ON pr.id = p.author_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE p.id = $1 AND p.author_id = $2 AND p.deleted_at IS NULL`,
+      [id, authorId]
+    );
+    if (!post) throw new HttpError(404, 'not_found', '文章不存在');
+
+    // 组装 Markdown：元信息头 + 正文
+    const date = post.published_at ?? post.created_at;
+    const header = [
+      `# ${post.title}`,
+      '',
+      `- 作者：${post.author_display_name || post.author_username}`,
+      `- 分类：${post.category_name ?? '无'}`,
+      `- 标签：${post.tag_names || '无'}`,
+      `- 时间：${new Date(date).toISOString()}`,
+      '',
+      '---',
+      '',
+    ].join('\n');
+
+    const md = header + post.content_markdown + '\n';
+    const filename = `${post.slug}.md`;
+
+    reply
+      .header('Content-Type', 'text/markdown; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    return reply.send(md);
+  });}

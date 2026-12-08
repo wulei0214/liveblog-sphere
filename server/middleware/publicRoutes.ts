@@ -22,6 +22,7 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   { method: 'POST', pattern: '/api/auth/login', reason: '登录本身无需登录' },
   { method: 'POST', pattern: '/api/auth/register', reason: '注册本身就是建立身份' },
   { method: 'POST', pattern: '/api/auth/logout', reason: '无会话时登出应幂等成功' },
+  { method: 'POST', pattern: '/api/password-resets/reset', reason: '忘记密码重置：凭一次性重置码 + 邮箱设新密码，无需会话' },
   { method: 'GET', pattern: '/api/posts', reason: '文章列表，内部按会话差异化' },
   { method: 'GET', pattern: '/api/posts/:id', reason: '文章详情，内部按会话判定可见性' },
   {
