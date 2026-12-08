@@ -1,58 +1,118 @@
-import React, { useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+/**
+ * 登录页（Apple 风格重写）
+ * 极简居中布局、大留白、胶囊按钮。
+ */
+import React, { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import AnimatedTransition from '../components/AnimatedTransition';
-import { Button } from '@/components/ui/button';
-import { Phone, Shield } from 'lucide-react';
+import { ToastAction } from '@/components/ui/toast';
+import { useToast } from '@/hooks/use-toast';
+import { ArrowRight, Loader2 } from 'lucide-react';
 
 const Login = () => {
+  const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const location = useLocation();
+  const { toast } = useToast();
 
-  useEffect(() => {
-    if (user) navigate('/');
-  }, [user, navigate]);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const from = (location.state as { from?: string } | null)?.from ?? '/';
+
+  React.useEffect(() => {
+    if (isAuthenticated) navigate(from, { replace: true });
+  }, [isAuthenticated, from, navigate]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+      toast({ title: '登录成功' });
+      navigate(from, { replace: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '登录失败';
+      setFormError(message);
+      toast({
+        title: '登录失败',
+        description: message,
+        variant: 'destructive',
+        action: <ToastAction altText="重试" onClick={() => setFormError(null)}>重试</ToastAction>,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <AnimatedTransition>
-      <div className="min-h-screen flex flex-col items-center justify-center px-4">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold mb-2">欢迎使用博客系统</h1>
-            <p className="text-gray-600 dark:text-gray-300 mb-6">选择本地演示身份，体验不同角色的功能</p>
-            <div className="space-y-4">
-              <Link to="/auth-phone" className="block">
-                <Button variant="default" size="lg" className="w-full flex items-center justify-center gap-2 py-6">
-                  <Phone className="h-5 w-5" />
-                  <span>普通用户：手机号登录/注册</span>
-                </Button>
-              </Link>
-              {import.meta.env.DEV && (
-                <Link to="/admin-login" className="block">
-                  <Button variant="outline" size="lg" className="w-full flex items-center justify-center gap-2 py-6 border-dashed">
-                    <Shield className="h-5 w-5" />
-                    <span>管理员演示登录</span>
-                  </Button>
-                </Link>
-              )}
-            </div>
-            {import.meta.env.DEV && (
-              <div className="mt-6 rounded-lg border bg-muted/40 p-4 text-left text-sm">
-                <p className="font-semibold mb-2">本地测试账号</p>
-                <p>普通用户手机号：13800138000</p>
-                <p>短信验证码：123456</p>
-                <p className="mt-2">管理员账号：admin</p>
-                <p>管理员密码：AdminDemo@123</p>
-                <p className="mt-2 text-xs text-muted-foreground">仅限本机开发演示；不会连接 Supabase，也不可用于正式环境。</p>
-              </div>
-            )}
+    <main className="flex min-h-screen flex-col items-center justify-center px-6 py-16">
+      <div className="w-full max-w-[22rem] animate-rise">
+        <h1 className="text-center text-[2rem] font-semibold tracking-tight">登录</h1>
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          使用你的社区账号继续
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-10 space-y-4" noValidate>
+          <div>
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium">
+              邮箱
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+              placeholder="you@example.com"
+            />
           </div>
-          <div className="text-center mt-6">
-            <Link to="/" className="text-primary hover:underline">返回首页</Link>
+
+          <div>
+            <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
+              密码
+            </label>
+            <input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+              placeholder="••••••••"
+            />
           </div>
-        </div>
+
+          {formError && (
+            <p role="alert" className="text-sm text-destructive">
+              {formError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || !email || !password}
+            className="group mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {submitting ? <Loader2 size={17} className="animate-spin" /> : '登录'}
+            {!submitting && <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />}
+          </button>
+        </form>
+
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          还没有账号？
+          <Link to="/register" className="ml-1 text-primary hover:underline">
+            使用邀请码加入
+          </Link>
+        </p>
       </div>
-    </AnimatedTransition>
+    </main>
   );
 };
 

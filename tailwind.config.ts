@@ -21,8 +21,19 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				sans: ['Inter', 'sans-serif'],
-				serif: ['Playfair Display', 'serif'],
+				// Apple 风字体栈：SF Pro 优先，中文回退 PingFang；不依赖外部 CDN
+				sans: [
+					'-apple-system',
+					'BlinkMacSystemFont',
+					'SF Pro Display',
+					'SF Pro Text',
+					'Segoe UI',
+					'PingFang SC',
+					'Hiragino Sans GB',
+					'Microsoft YaHei',
+					'sans-serif',
+				],
+				mono: ['ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'monospace'],
 			},
 			colors: {
 				border: 'hsl(var(--border))',
@@ -73,6 +84,10 @@ export default {
 				lg: 'var(--radius)',
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'
+			},
+			boxShadow: {
+				soft: '0 1px 2px hsl(var(--foreground) / 0.04), 0 8px 24px -12px hsl(var(--foreground) / 0.12)',
+				lift: '0 12px 28px -12px hsl(var(--foreground) / 0.18), 0 2px 6px -2px hsl(var(--foreground) / 0.08)',
 			},
 			keyframes: {
 				'accordion-down': {

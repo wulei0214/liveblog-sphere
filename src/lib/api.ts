@@ -1,0 +1,438 @@
+/**
+ * 前端 API 客户端（与后端 server/routes/* 契约严格对应）
+ *
+ * 设计原则：
+ * 1. 单一入口，类型化请求/响应，字段与后端 snake→camel 转换集中在此
+ * 2. 会话用 httpOnly cookie，前端不接触 token
+ * 3. 错误统一为 ApiError（含 code 与中文 message），调用方只需判断 code
+ * 4. 不依赖任何第三方 SDK（无 Supabase）
+ */
+
+/* ------------------------------------------------------------------ */
+/* 类型（与后端返回字段对齐）                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ApiProfile {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+}
+
+export interface ApiPermissions {
+  publishPosts: boolean;
+  manageMembers: boolean;
+  moderateContent: boolean;
+}
+
+export interface ApiMe {
+  accountId: string;
+  profile: ApiProfile | null;
+  membershipStatus: 'active' | 'suspended' | 'removed' | null;
+  permissions: ApiPermissions;
+}
+
+export interface ApiPostSummary {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  cover_image_path: string | null;
+  status: 'draft' | 'published' | 'archived';
+  visibility: 'members' | 'public';
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  category_id: string | null;
+  category_name: string | null;
+  author_id: string;
+  author_username: string;
+  author_display_name: string | null;
+}
+
+export interface ApiPostDetail extends ApiPostSummary {
+  content_markdown: string;
+  cover_image_path: string | null;
+  tag_names: string[];
+}
+
+export interface ApiComment {
+  id: string;
+  post_id: string;
+  parent_id: string | null;
+  content: string;
+  created_at: string;
+  author_id: string;
+  author_username: string;
+  author_display_name: string | null;
+}
+
+export interface ApiMember {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  created_at: string;
+  status: 'active' | 'suspended' | 'removed' | null;
+  join_method: string | null;
+  joined_at: string | null;
+  permissions: string[];
+}
+
+export interface ApiInvitation {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  claimed_at: string | null;
+  revoked_at: string | null;
+  expired_at: string | null;
+  note: string | null;
+  created_by_username: string;
+  claimed_by_username: string | null;
+  status: 'pending' | 'claimed' | 'revoked' | 'expired';
+}
+
+export interface ApiTaxonomy {
+  categories: Array<{ id: string; name: string; slug: string }>;
+  tags: Array<{ id: string; name: string; slug: string }>;
+}
+
+/* ------------------------------------------------------------------ */
+/* 错误类型                                                             */
+/* ------------------------------------------------------------------ */
+
+export type ApiErrorCode =
+  | 'unauthenticated'
+  | 'no_profile'
+  | 'not_active_member'
+  | 'forbidden'
+  | 'not_found'
+  | 'validation'
+  | 'weak_password'
+  | 'invalid_credentials'
+  | 'invalid_invitation'
+  | 'invitation_used'
+  | 'invitation_expired'
+  | 'invitation_revoked'
+  | 'email_taken'
+  | 'username_taken'
+  | 'conflict'
+  | 'self_change'
+  | 'unsupported_type'
+  | 'too_large'
+  | 'invalid_argument'
+  | 'internal'
+  | 'network';
+
+export class ApiError extends Error {
+  readonly code: ApiErrorCode;
+  readonly status: number;
+  constructor(status: number, code: ApiErrorCode, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** 错误码 → 用户可读中文（调用方也可直接用 error.message） */
+export const apiErrorText: Record<string, string> = {
+  unauthenticated: '请先登录',
+  no_profile: '账号尚未完成社区注册',
+  not_active_member: '当前成员状态不允许此操作',
+  forbidden: '没有权限执行此操作',
+  not_found: '内容不存在或已被删除',
+  validation: '输入内容不合法',
+  weak_password: '密码至少 8 位且包含字母和数字',
+  invalid_credentials: '邮箱或密码不正确',
+  invalid_invitation: '邀请码无效',
+  invitation_used: '该邀请码已被使用',
+  invitation_expired: '邀请码已过期',
+  invitation_revoked: '邀请码已被撤销',
+  email_taken: '该邮箱已注册',
+  username_taken: '该用户名已被占用',
+  conflict: '操作冲突，请刷新后重试',
+  self_change: '不能修改自己的成员状态',
+  unsupported_type: '仅支持 JPEG / PNG / WebP / GIF',
+  too_large: '文件超过大小限制',
+  invalid_argument: '请求参数格式不正确',
+  internal: '服务器内部错误，请稍后重试',
+  network: '网络连接失败，请检查网络',
+};
+
+/* ------------------------------------------------------------------ */
+/* 请求核心                                                             */
+/* ------------------------------------------------------------------ */
+
+const BASE = '/api';
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { json?: unknown } = {}
+): Promise<T> {
+  const { json, headers, ...rest } = options;
+
+  const init: RequestInit = {
+    ...rest,
+    headers: {
+      ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...headers,
+    },
+    // cookie 会话必须携带同源凭证
+    credentials: 'same-origin',
+  };
+
+  if (json !== undefined) init.body = JSON.stringify(json);
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, init);
+  } catch {
+    throw new ApiError(0, 'network', apiErrorText.network);
+  }
+
+  // 204 无内容
+  if (response.status === 204) return undefined as T;
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    if (!response.ok) {
+      throw new ApiError(response.status, 'internal', apiErrorText.internal);
+    }
+    return (await response.text()) as unknown as T;
+  }
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const code = (payload?.error ?? 'internal') as ApiErrorCode;
+    const message = payload?.message ?? apiErrorText[code] ?? apiErrorText.internal;
+    throw new ApiError(response.status, code, message);
+  }
+
+  return payload as T;
+}
+
+const get = <T>(path: string) => request<T>(path);
+const post = <T>(path: string, json?: unknown) => request<T>(path, { method: 'POST', json });
+const patch = <T>(path: string, json?: unknown) => request<T>(path, { method: 'PATCH', json });
+const del = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+
+/* ------------------------------------------------------------------ */
+/* 认证                                                                 */
+/* ------------------------------------------------------------------ */
+
+export const authApi = {
+  register(input: { code: string; email: string; password: string; username: string }) {
+    return post<{ profileId: string; username: string; permissions: ApiPermissions }>(
+      '/auth/register',
+      input
+    );
+  },
+
+  login(input: { email: string; password: string }) {
+    return post<{ ok: true }>('/auth/login', input);
+  },
+
+  logout() {
+    return post<{ ok: true }>('/auth/logout');
+  },
+
+  me() {
+    return get<ApiMe>('/auth/me');
+  },
+
+  updateProfile(input: {
+    displayName?: string;
+    avatarUrl?: string | null;
+    bio?: string | null;
+  }) {
+    return patch<{ ok: true }>('/auth/me/profile', input);
+  },
+
+  changePassword(input: { currentPassword: string; newPassword: string }) {
+    return post<{ ok: true; reauth: boolean }>('/auth/me/password', input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 文章                                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface CreatePostInput {
+  title: string;
+  contentMarkdown: string;
+  excerpt?: string;
+  categoryId?: string | null;
+  tagIds?: string[];
+  coverImagePath?: string | null;
+}
+
+export interface UpdatePostInput {
+  title?: string;
+  contentMarkdown?: string;
+  excerpt?: string | null;
+  categoryId?: string | null;
+  tagIds?: string[];
+  coverImagePath?: string | null;
+}
+
+export const postsApi = {
+  list(params: { limit?: number; search?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return get<{ items: ApiPostSummary[] }>(`/posts${suffix}`);
+  },
+
+  detail(idOrSlug: string) {
+    return get<{ post: ApiPostDetail }>(`/posts/${encodeURIComponent(idOrSlug)}`);
+  },
+
+  create(input: CreatePostInput) {
+    return post<{ id: string; slug: string }>('/posts', input);
+  },
+
+  update(id: string, input: UpdatePostInput) {
+    return patch<{ ok: true }>(`/posts/${id}`, input);
+  },
+
+  publish(id: string) {
+    return post<{ ok: true; publishedAt: string }>(`/posts/${id}/publish`);
+  },
+
+  archive(id: string) {
+    return post<{ ok: true }>(`/posts/${id}/archive`);
+  },
+
+  softDelete(id: string) {
+    return del<{ ok: true }>(`/posts/${id}`);
+  },
+
+  restore(id: string) {
+    return post<{ ok: true }>(`/posts/${id}/restore`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 评论                                                                 */
+/* ------------------------------------------------------------------ */
+
+export const commentsApi = {
+  listByPost(postId: string) {
+    return get<{ items: ApiComment[] }>(`/posts/${postId}/comments`);
+  },
+
+  create(postId: string, input: { content: string; parentId?: string | null }) {
+    return post<{ id: string; createdAt: string }>(`/posts/${postId}/comments`, input);
+  },
+
+  remove(commentId: string) {
+    return del<{ ok: true }>(`/comments/${commentId}`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 邀请                                                                 */
+/* ------------------------------------------------------------------ */
+
+export const invitationsApi = {
+  /** 生成邀请码：明文 code 只在返回值中出现一次 */
+  create(input: { expiresInDays?: number; note?: string } = {}) {
+    return post<{ id: string; code: string; expiresAt: string }>('/invitations', input);
+  },
+
+  list() {
+    return get<{ items: ApiInvitation[] }>('/invitations');
+  },
+
+  revoke(id: string) {
+    return post<{ ok: true }>(`/invitations/${id}/revoke`);
+  },
+
+  /** 注册页预检查：不消费邀请 */
+  verify(code: string) {
+    return post<{ valid: boolean; reason?: string }>('/invitations/verify', { code });
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 成员与权限                                                           */
+/* ------------------------------------------------------------------ */
+
+export const membersApi = {
+  list() {
+    return get<{ items: ApiMember[] }>('/members');
+  },
+
+  setStatus(userId: string, status: 'active' | 'suspended' | 'removed', reason?: string) {
+    return patch<{ ok: true }>(`/members/${userId}/status`, { status, reason });
+  },
+
+  grant(userId: string, code: 'publish_posts' | 'manage_members' | 'moderate_content', reason?: string) {
+    return post<{ ok: true }>(`/members/${userId}/permissions`, { code, reason });
+  },
+
+  revoke(userId: string, code: 'publish_posts' | 'manage_members' | 'moderate_content') {
+    return del<{ ok: true }>(`/members/${userId}/permissions/${code}`);
+  },
+
+  taxonomy() {
+    return get<ApiTaxonomy>('/members/taxonomy');
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 上传                                                                 */
+/* ------------------------------------------------------------------ */
+
+export const uploadsApi = {
+  async image(file: File): Promise<{ path: string; bytes: number; mimeType: string }> {
+    const form = new FormData();
+    form.append('file', file);
+
+    let response: Response;
+    try {
+      response = await fetch(`${BASE}/uploads`, {
+        method: 'POST',
+        body: form,
+        credentials: 'same-origin',
+      });
+    } catch {
+      throw new ApiError(0, 'network', apiErrorText.network);
+    }
+
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const code = (payload?.error ?? 'internal') as ApiErrorCode;
+      throw new ApiError(response.status, code, payload?.message ?? apiErrorText[code]);
+    }
+    return payload;
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 健康检查                                                             */
+/* ------------------------------------------------------------------ */
+
+export const healthApi = {
+  check() {
+    return get<{ ok: boolean; db: 'up' | 'down'; time: string }>('/health');
+  },
+};
+
+/** 汇总导出，便于调用方 `import { api } from '@/lib/api'` */
+export const api = {
+  auth: authApi,
+  posts: postsApi,
+  comments: commentsApi,
+  invitations: invitationsApi,
+  members: membersApi,
+  uploads: uploadsApi,
+  health: healthApi,
+};
+
+export default api;

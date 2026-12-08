@@ -1,161 +1,231 @@
-
+/**
+ * 文章详情页（Apple 风格重写）
+ *
+ * 结构：返回 → 标题 + 元信息 → 正文（prose 排版）→ 评论。
+ * 数据来源：GET /api/posts/:id（按可见性由服务端控制 404）。
+ */
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import AnimatedTransition from '../components/AnimatedTransition';
-import { ArrowLeft } from 'lucide-react';
-import { getPostById, deletePost, likePost, hasLiked } from '../lib/data';
-import { Button } from "@/components/ui/button";
-import { toast } from 'sonner';
-import { useAuth } from '../contexts/AuthContext';
-import Navbar from '../components/Navbar';
-
-// Import the new components
-import PostHeader from '../components/post/PostHeader';
-import PostContent from '../components/post/PostContent';
-import PostActions from '../components/post/PostActions';
-import CommentSection from '../components/post/CommentSection';
-import DeletePostAlert from '../components/post/DeletePostAlert';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import { formatDistanceToNow } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
+import { ArrowLeft, Loader2, Trash2 } from 'lucide-react';
+import { api, ApiError, type ApiPostDetail, type ApiComment } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/hooks/use-toast';
+import Navbar from '@/components/Navbar';
+import CommentSection from '@/components/post/CommentSection';
 
 const Post = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isAdminUser } = useAuth();
-  const [post, setPost] = useState(null);
-  const [showDeleteAlert, setShowDeleteAlert] = useState(false);
-  const [isLiked, setIsLiked] = useState(false);
-  
+  const { user, permissions } = useAuth();
+  const { toast } = useToast();
+
+  const [post, setPost] = useState<ApiPostDetail | null>(null);
+  const [comments, setComments] = useState<ApiComment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const isAuthor = Boolean(user && post && user.id === post.author_id);
+
   useEffect(() => {
     window.scrollTo(0, 0);
-    // 每次参数或组件更新时刷新文章数据
-    if (id) {
-      const postData = getPostById(id);
-      setPost(postData);
-      setIsLiked(postData && hasLiked(id));
-    }
+    if (!id) return;
+    let cancelled = false;
+
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const { post: detail } = await api.posts.detail(id);
+        if (cancelled) return;
+        setPost(detail);
+        try {
+          const { items } = await api.comments.listByPost(detail.id);
+          if (!cancelled) setComments(items);
+        } catch {
+          /* 评论读取失败不影响正文 */
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setError(
+          err instanceof ApiError && err.code === 'not_found'
+            ? '文章不存在，或你没有访问权限。'
+            : '加载文章失败，请稍后重试。'
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  if (!post) {
+  const handleDelete = async () => {
+    if (!post || !window.confirm('确定删除这篇文章？删除后可在 30 天内恢复。')) return;
+    try {
+      await api.posts.softDelete(post.id);
+      toast({ title: '已删除', description: '文章已移入回收站，30 天内可恢复。' });
+      navigate('/');
+    } catch (err) {
+      toast({
+        title: '删除失败',
+        description: err instanceof Error ? err.message : '请稍后重试',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!post) return;
+    try {
+      await api.posts.publish(post.id);
+      const { post: refreshed } = await api.posts.detail(post.id);
+      setPost(refreshed);
+      toast({ title: '已发布', description: '其他成员现在可以看到这篇文章了。' });
+    } catch (err) {
+      toast({
+        title: '发布失败',
+        description: err instanceof Error ? err.message : '请稍后重试',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen">
-        <h2 className="text-2xl mb-4">文章未找到</h2>
-        <Button onClick={() => navigate('/')} variant="outline">
-          返回首页
-        </Button>
-      </div>
+      <>
+        <Navbar />
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      </>
     );
   }
 
-  const isAuthor = user && user.id === post?.author.id;
-  const canModify = isAuthor || isAdminUser;
+  if (error || !post) {
+    return (
+      <>
+        <Navbar />
+        <div className="mx-auto max-w-2xl px-6 py-28 text-center">
+          <h1 className="text-2xl font-semibold">{error ?? '文章不存在'}</h1>
+          <Link
+            to="/"
+            className="mt-8 inline-flex items-center gap-1.5 rounded-full border border-border px-5 py-2.5 text-sm transition hover:bg-secondary"
+          >
+            <ArrowLeft size={15} /> 返回首页
+          </Link>
+        </div>
+      </>
+    );
+  }
 
-  const handleLike = () => {
-    if (!isAuthenticated) {
-      toast.error('请先登录后再点赞');
-      return;
-    }
-    
-    if (id) {
-      const updatedPost = likePost(id);
-      if (updatedPost) {
-        setPost(updatedPost);
-        setIsLiked(!isLiked);
-        toast.success(isLiked ? '已取消点赞' : '已点赞');
-      }
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!id) return;
-    
-    try {
-      const success = deletePost(id);
-      if (success) {
-        toast.success('文章已删除');
-        navigate('/');
-      } else {
-        toast.error('删除失败，文章可能已不存在');
-      }
-    } catch (error) {
-      if (error instanceof Error) {
-        toast.error(error.message);
-      } else {
-        toast.error('删除失败，请重试');
-      }
-    }
-  };
-
-  const handleCommentChange = () => {
-    // 刷新文章数据以获取最新的评论
-    if (id) {
-      setPost(getPostById(id));
-    }
-  };
-
-  const scrollToComments = () => {
-    document.getElementById('comments-section')?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const createdAt = new Date(post.published_at ?? post.created_at);
 
   return (
     <>
       <Navbar />
-      <AnimatedTransition>
-        <div className="page-container pt-24">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="max-w-4xl mx-auto"
-          >
-            <Button 
-              variant="ghost" 
-              className="mb-6 flex items-center" 
-              onClick={() => navigate('/')}
-            >
-              <ArrowLeft size={18} className="mr-2" />
-              返回首页
-            </Button>
+      <article className="mx-auto w-full max-w-[46rem] px-6 pb-24 pt-28 sm:px-8">
+        {/* 返回 */}
+        <Link
+          to="/"
+          className="mb-10 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition hover:text-foreground"
+        >
+          <ArrowLeft size={15} /> 全部文章
+        </Link>
 
-            {/* Post Header Component */}
-            <PostHeader 
-              post={post} 
-              canModify={canModify} 
-              onEdit={() => navigate(`/edit/${post?.id}`)} 
-              onDelete={() => setShowDeleteAlert(true)} 
-            />
+        {/* 标题区 */}
+        <header className="animate-rise">
+          {post.category_name && (
+            <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-primary">
+              {post.category_name}
+            </p>
+          )}
+          <h1 className="text-display">{post.title}</h1>
 
-            {/* Post Content Component */}
-            <PostContent post={post} />
+          <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {post.author_display_name || post.author_username}
+            </span>
+            <span className="h-3.5 w-px bg-border" aria-hidden />
+            <time dateTime={createdAt.toISOString()}>
+              {formatDistanceToNow(createdAt, { addSuffix: true, locale: zhCN })}
+            </time>
+            {post.status !== 'published' && (
+              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs">
+                {post.status === 'draft' ? '草稿' : '已归档'}
+              </span>
+            )}
+          </div>
 
-            {/* Post Actions Component */}
-            <PostActions 
-              postId={post.id} 
-              likesCount={post.likes?.length || 0} 
-              commentsCount={post.comments?.length || 0} 
-              isLiked={isLiked} 
-              onLike={handleLike} 
-              scrollToComments={scrollToComments} 
-            />
+          {/* 作者操作 */}
+          {isAuthor && (
+            <div className="mt-6 flex flex-wrap gap-2">
+              {post.status !== 'published' && permissions.publishPosts && (
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground transition hover:opacity-90"
+                >
+                  发布
+                </button>
+              )}
+              <Link
+                to={`/edit/${post.id}`}
+                className="rounded-full border border-border px-4 py-2 text-xs transition hover:bg-secondary"
+              >
+                编辑
+              </Link>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="flex items-center gap-1 rounded-full border border-border px-4 py-2 text-xs text-destructive transition hover:bg-destructive/5"
+              >
+                <Trash2 size={13} /> 删除
+              </button>
+            </div>
+          )}
+        </header>
 
-            {/* Comments Section Component */}
-            <CommentSection 
-              postId={post.id} 
-              comments={post.comments} 
-              currentUserId={user?.id} 
-              isAdmin={isAdminUser} 
-              isAuthenticated={isAuthenticated}
-              onCommentChange={handleCommentChange} 
-            />
-          </motion.div>
+        {post.cover_image_path && (
+          <img
+            src={post.cover_image_path}
+            alt=""
+            className="mt-12 w-full rounded-[1.125rem] object-cover"
+          />
+        )}
+
+        {/* 正文 */}
+        <div className="prose mt-12">
+          <ReactMarkdown>{post.content_markdown}</ReactMarkdown>
         </div>
-      </AnimatedTransition>
-      
-      {/* Delete Post Alert Component */}
-      <DeletePostAlert 
-        open={showDeleteAlert} 
-        onOpenChange={setShowDeleteAlert} 
-        onConfirm={handleDelete} 
-      />
+
+        {/* 标签 */}
+        {post.tag_names?.length > 0 && (
+          <div className="mt-12 flex flex-wrap gap-2">
+            {post.tag_names.map((name) => (
+              <span
+                key={name}
+                className="rounded-full bg-secondary px-3 py-1 text-xs text-muted-foreground"
+              >
+                #{name}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <hr className="my-14 border-border" />
+
+        <CommentSection
+          postId={post.id}
+          initialComments={comments}
+          canComment={Boolean(user?.membershipStatus === 'active')}
+          currentUserId={user?.id ?? null}
+        />
+      </article>
     </>
   );
 };

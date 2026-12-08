@@ -1,8 +1,13 @@
+/**
+ * 用户菜单（Apple 风）
+ *
+ * 未登录：显示「登录」胶囊按钮
+ * 已登录：头像 + 下拉（个人主页 / 写文章 / 后台 / 退出）
+ */
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { LogOut, PenLine, Settings, User, UserCircle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { UserCircle, LogOut, Settings, Phone, ShieldCheck, DatabaseBackup } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import {
   DropdownMenu,
@@ -10,71 +15,109 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import LocalMigrationDialog from '@/components/LocalMigrationDialog';
 
-const UserMenu = () => {
-  const { user, isAuthenticated, logout } = useAuth();
+const UserMenu: React.FC = () => {
+  const { user, isAuthenticated, isAdminUser, permissions, logout } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [migrationOpen, setMigrationOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const handleLogout = async () => {
-    await logout();
-    toast({ title: '已退出登录', description: '您已成功退出系统' });
-    navigate('/');
+    setBusy(true);
+    try {
+      await logout();
+      toast({ title: '已退出登录' });
+      navigate('/');
+    } finally {
+      setBusy(false);
+    }
   };
 
+  if (!isAuthenticated || !user) {
+    return (
+      <Link
+        to="/login"
+        className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+      >
+        登录
+      </Link>
+    );
+  }
+
+  const display = user.display_name || user.username;
+  const initial = display.trim().slice(0, 1).toUpperCase();
+
   return (
-    <div className="hidden md:block">
-      {isAuthenticated && user ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="flex items-center gap-2">
-              {user.avatar ? <img src={user.avatar} alt={user.username} className="h-6 w-6 rounded-full" /> : <UserCircle className="h-5 w-5" />}
-              <span className="text-sm font-medium">{user.username}</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuLabel>
-              {user.username}
-              <span className="block text-xs font-normal text-muted-foreground">{user.role === 'admin' ? '本地演示管理员' : '普通用户'}</span>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {user.role === 'admin' && (
-              <DropdownMenuItem asChild>
-                <Link to="/admin" className="flex cursor-pointer items-center">
-                  <ShieldCheck className="mr-2 h-4 w-4" />管理后台
-                </Link>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem asChild>
-              <Link to={'/profile/' + user.id} className="flex cursor-pointer items-center">
-                <UserCircle className="mr-2 h-4 w-4" />个人资料
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to="/profile-setup" className="flex cursor-pointer items-center">
-                <Settings className="mr-2 h-4 w-4" />修改资料
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMigrationOpen(true)} className="cursor-pointer">
-              <DatabaseBackup className="mr-2 h-4 w-4" />数据导出 / 导入
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={handleLogout} className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
-              <LogOut className="mr-2 h-4 w-4" />退出登录
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <Link to="/login">
-          <Button variant="default" size="sm" className="flex items-center"><Phone className="mr-1 h-4 w-4" />登录</Button>
-        </Link>
-      )}
-      <LocalMigrationDialog open={migrationOpen} onOpenChange={setMigrationOpen} />
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="flex items-center gap-2 rounded-full p-1 pr-3 transition hover:bg-secondary"
+          aria-label="用户菜单"
+        >
+          {user.avatar_url ? (
+            <img src={user.avatar_url} alt="" className="h-7 w-7 rounded-full object-cover" />
+          ) : (
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
+              {initial}
+            </span>
+          )}
+          <span className="hidden text-sm font-medium sm:inline">{display}</span>
+        </button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="end" className="w-56 rounded-xl">
+        <DropdownMenuLabel className="font-normal">
+          <p className="truncate text-sm font-medium">{display}</p>
+          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+
+        <DropdownMenuItem asChild>
+          <Link to={`/profile/${user.id}`} className="cursor-pointer">
+            <UserCircle className="mr-2 h-4 w-4" />
+            个人主页
+          </Link>
+        </DropdownMenuItem>
+
+        {permissions.publishPosts && (
+          <DropdownMenuItem asChild>
+            <Link to="/create" className="cursor-pointer">
+              <PenLine className="mr-2 h-4 w-4" />
+              写文章
+            </Link>
+          </DropdownMenuItem>
+        )}
+
+        {isAdminUser && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin" className="cursor-pointer">
+              <Settings className="mr-2 h-4 w-4" />
+              管理后台
+            </Link>
+          </DropdownMenuItem>
+        )}
+
+        <DropdownMenuItem asChild>
+          <Link to="/profile-settings" className="cursor-pointer">
+            <User className="mr-2 h-4 w-4" />
+            账号设置
+          </Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={handleLogout}
+          disabled={busy}
+          className="cursor-pointer text-destructive focus:text-destructive"
+        >
+          <LogOut className="mr-2 h-4 w-4" />
+          退出登录
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
