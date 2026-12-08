@@ -74,16 +74,16 @@ export const ROUTE_RATE_LIMITS: Record<string, RateLimitRule> = {
     note: '生成重置码：每 15 分钟最多 10 次，防管理员误操作刷码',
   },
   'POST /api/me/deletion': {
-    limit: 3,
-    windowMillis: 15 * 60_000,
+    limit: 10,
+    windowMillis: 60 * 60_000,
     dimension: 'account',
-    note: '申请注销：每 15 分钟最多 3 次',
+    note: '申请注销：每小时最多 10 次（正常用户极少触发，防脚本滥用）',
   },
   'POST /api/me/deletion/cancel': {
-    limit: 5,
-    windowMillis: 15 * 60_000,
+    limit: 10,
+    windowMillis: 60 * 60_000,
     dimension: 'account',
-    note: '撤销注销：每 15 分钟最多 5 次',
+    note: '撤销注销：每小时最多 10 次',
   },
   'POST /api/reports': {
     limit: 5,

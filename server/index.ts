@@ -30,6 +30,8 @@ import reportRoutes from './routes/moderation.ts';
 import notificationRoutes from './routes/notifications.ts';
 import appealRoutes from './routes/appeals.ts';
 import passwordResetRoutes from './routes/passwordReset.ts';
+import accountDeletionRoutes from './routes/accountDeletion.ts';
+import { processDueDeletions } from './routes/accountDeletion.ts';
 
 const app = Fastify({
   logger: {
@@ -92,6 +94,7 @@ await app.register(reportRoutes, { prefix: '/api/reports' });
 await app.register(notificationRoutes, { prefix: '/api/notifications' });
 await app.register(appealRoutes, { prefix: '/api/appeals' });
 await app.register(passwordResetRoutes, { prefix: '/api/password-resets' });
+await app.register(accountDeletionRoutes, { prefix: '/api/me/deletion' });
 
 // 开发模式下由后端托管前端静态文件；生产由 nginx 托管
 const webRoot = resolve(process.cwd(), env.webRoot);
@@ -119,6 +122,19 @@ const purgSessions = async () => {
 void purgSessions();
 const purgTimer = setInterval(() => void purgSessions(), 24 * 60 * 60_000);
 purgTimer.unref();
+
+// V0.7 批次 B：到期注销执行（启动补跑一次 + 每日一次）
+const runDeletions = async () => {
+  try {
+    const processed = await processDueDeletions();
+    if (processed > 0) app.log.info(`executed ${processed} account deletions`);
+  } catch (error) {
+    app.log.error({ err: error }, '到期注销执行失败');
+  }
+};
+void runDeletions();
+const deletionsTimer = setInterval(() => void runDeletions(), 24 * 60 * 60_000);
+deletionsTimer.unref();
 
 const shutdown = async (signal: string) => {
   app.log.info(`收到 ${signal}，正在关闭...`);
