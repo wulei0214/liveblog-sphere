@@ -35,7 +35,16 @@ const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
       data-card-index={index}
     >
       <Link to={`/post/${post.id}`} className="block aspect-[16/10] overflow-hidden bg-secondary">
-        <CoverFallback title={post.title} />
+        {post.cover_image_path ? (
+          <img
+            src={post.cover_image_path}
+            alt={post.title}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          />
+        ) : (
+          <CoverFallback title={post.title} />
+        )}
       </Link>
 
       <div className="flex flex-1 flex-col p-6">

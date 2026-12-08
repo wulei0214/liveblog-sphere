@@ -261,4 +261,35 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       return { ok: true };
     }
   );
+
+  /** 修改密码（需当前密码验证；改后撤销全部其他会话） */
+  app.post('/me/password', { preHandler: requireAuth }, async (request) => {
+    const actor = request.actor!;
+    const schema = z.object({
+      currentPassword: z.string().min(1).max(200),
+      newPassword: z.string().min(8).max(200),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, 'validation', '参数不合法');
+    const { currentPassword, newPassword } = parsed.data;
+
+    const strengthError = validatePasswordStrength(newPassword);
+    if (strengthError) throw new HttpError(400, 'weak_password', strengthError);
+
+    const account = await queryOne<{ password_hash: string }>(
+      `SELECT password_hash FROM accounts WHERE id = $1`,
+      [actor.accountId]
+    );
+    if (!account) throw new HttpError(404, 'not_found', '账号不存在');
+
+    const ok = await verifyPassword(currentPassword, account.password_hash);
+    if (!ok) throw new HttpError(403, 'forbidden', '当前密码不正确');
+
+    const nextHash = await hashPassword(newPassword);
+    await query(`UPDATE accounts SET password_hash = $2 WHERE id = $1`, [actor.accountId, nextHash]);
+
+    // 撤销全部会话，强制重新登录
+    await query(`DELETE FROM sessions WHERE account_id = $1`, [actor.accountId]);
+    return { ok: true, reauth: true };
+  });
 }

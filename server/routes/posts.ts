@@ -18,6 +18,7 @@ const createSchema = z.object({
   excerpt: z.string().trim().max(500).optional(),
   categoryId: z.string().uuid().nullable().optional(),
   tagIds: z.array(z.string().uuid()).max(10).optional(),
+  coverImagePath: z.string().trim().max(500).nullable().optional(),
 });
 
 const updateSchema = z.object({
@@ -26,6 +27,7 @@ const updateSchema = z.object({
   excerpt: z.string().trim().max(500).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   tagIds: z.array(z.string().uuid()).max(10).optional(),
+  coverImagePath: z.string().trim().max(500).nullable().optional(),
 });
 
 /** 生成 slug：小写、去标点、保证唯一后缀 */
@@ -76,6 +78,7 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
 
     const result = await query(
       `SELECT p.id, p.title, p.slug, p.excerpt, p.status, p.visibility,
+              p.cover_image_path,
               p.published_at, p.created_at, p.updated_at, p.category_id,
               p.author_id, pr.username AS author_username, pr.display_name AS author_display_name,
               c.name AS category_name
@@ -140,15 +143,15 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
   app.post('/', { preHandler: requirePermission('publish_posts') }, async (request, reply) => {
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, 'validation', parsed.error.issues[0]?.message ?? '参数不合法');
-    const { title, contentMarkdown, excerpt, categoryId, tagIds } = parsed.data;
+    const { title, contentMarkdown, excerpt, categoryId, tagIds, coverImagePath } = parsed.data;
     const authorId = request.actor!.profileId!;
 
     const post = await withTransaction(async (client) => {
       const created = await client.query<{ id: string; slug: string }>(
-        `INSERT INTO posts (author_id, title, slug, content_markdown, excerpt, category_id, status)
-         VALUES ($1, $2, gen_random_uuid()::text, $3, $4, $5, 'draft')
+        `INSERT INTO posts (author_id, title, slug, content_markdown, excerpt, category_id, cover_image_path, status)
+         VALUES ($1, $2, gen_random_uuid()::text, $3, $4, $5, $6, 'draft')
          RETURNING id`,
-        [authorId, title, contentMarkdown, excerpt ?? null, categoryId ?? null]
+        [authorId, title, contentMarkdown, excerpt ?? null, categoryId ?? null, coverImagePath ?? null]
       );
       const id = created.rows[0].id;
       const slug = makeSlug(title, id);
@@ -197,6 +200,7 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
                 content_markdown = COALESCE($3, content_markdown),
                 excerpt          = CASE WHEN $4::boolean THEN $5 ELSE excerpt END,
                 category_id      = CASE WHEN $6::boolean THEN $7 ELSE category_id END,
+                cover_image_path = CASE WHEN $9::boolean THEN $10 ELSE cover_image_path END,
                 slug             = $8
           WHERE id = $1`,
         [
@@ -208,6 +212,8 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
           patch.categoryId !== undefined,
           patch.categoryId ?? null,
           makeSlug(nextTitle, id),
+          patch.coverImagePath !== undefined,
+          patch.coverImagePath ?? null,
         ]
       );
 

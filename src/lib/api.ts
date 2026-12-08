@@ -38,6 +38,7 @@ export interface ApiPostSummary {
   title: string;
   slug: string;
   excerpt: string | null;
+  cover_image_path: string | null;
   status: 'draft' | 'published' | 'archived';
   visibility: 'members' | 'public';
   published_at: string | null;
@@ -250,6 +251,10 @@ export const authApi = {
   }) {
     return patch<{ ok: true }>('/auth/me/profile', input);
   },
+
+  changePassword(input: { currentPassword: string; newPassword: string }) {
+    return post<{ ok: true; reauth: boolean }>('/auth/me/password', input);
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -262,6 +267,7 @@ export interface CreatePostInput {
   excerpt?: string;
   categoryId?: string | null;
   tagIds?: string[];
+  coverImagePath?: string | null;
 }
 
 export interface UpdatePostInput {
@@ -270,6 +276,7 @@ export interface UpdatePostInput {
   excerpt?: string | null;
   categoryId?: string | null;
   tagIds?: string[];
+  coverImagePath?: string | null;
 }
 
 export const postsApi = {

@@ -9,7 +9,9 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Loader2, Send } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import { ArrowLeft, Check, Eye, ImagePlus, Loader2, Pencil, Send } from 'lucide-react';
+import ImageUploadButton from '@/components/ImageUploadButton';
 import { api, type ApiTaxonomy } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -33,6 +35,8 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [excerpt, setExcerpt] = useState('');
+  const [coverPath, setCoverPath] = useState<string>('');
+  const [preview, setPreview] = useState(false);
   const [categoryId, setCategoryId] = useState<string>('');
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [taxonomy, setTaxonomy] = useState<ApiTaxonomy>({ categories: [], tags: [] });
@@ -65,6 +69,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         setBody(post.content_markdown);
         setExcerpt(post.excerpt ?? '');
         setCategoryId(post.category_id ?? '');
+        setCoverPath(post.cover_image_path ?? '');
       } catch {
         toast({ title: '文章加载失败', variant: 'destructive' });
         navigate('/');
@@ -84,8 +89,9 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
       excerpt: excerpt.trim() || undefined,
       categoryId: categoryId || null,
       tagIds,
+      coverImagePath: coverPath || null,
     }),
-    [title, body, excerpt, categoryId, tagIds]
+    [title, body, excerpt, categoryId, tagIds, coverPath]
   );
 
   const canSave = payload.title.length > 0 && payload.contentMarkdown.length > 0;
@@ -104,6 +110,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             excerpt: payload.excerpt ?? null,
             categoryId: payload.categoryId,
             tagIds: payload.tagIds,
+            coverImagePath: payload.coverImagePath,
           });
         } else {
           const created = await api.posts.create({
@@ -112,6 +119,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             excerpt: payload.excerpt,
             categoryId: payload.categoryId,
             tagIds: payload.tagIds,
+            coverImagePath: payload.coverImagePath,
           });
           setPostId(created.id);
           // 用 replace 写入地址，避免刷新丢失编辑对象
@@ -234,6 +242,14 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
           </span>
           <button
             type="button"
+            onClick={() => setPreview((v) => !v)}
+            className="flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm transition hover:bg-secondary"
+          >
+            {preview ? <Pencil size={15} /> : <Eye size={15} />}
+            {preview ? '继续写' : '预览'}
+          </button>
+          <button
+            type="button"
             onClick={() => void save()}
             disabled={!canSave || saving}
             className="rounded-full border border-border px-4 py-2 text-sm transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
@@ -267,18 +283,66 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         {title.length} / {TITLE_MAX}
       </p>
 
+      {/* 封面 */}
+      <div className="mt-6">
+        {coverPath ? (
+          <div className="relative overflow-hidden rounded-[1.125rem]">
+            <img src={coverPath} alt="封面" className="aspect-[16/7] w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => {
+                setCoverPath('');
+                markDirty();
+              }}
+              className="absolute right-3 top-3 rounded-full bg-background/90 px-3 py-1.5 text-xs backdrop-blur transition hover:bg-background"
+            >
+              移除封面
+            </button>
+          </div>
+        ) : (
+          <ImageUploadButton
+            label="添加封面"
+            onUploaded={(path) => {
+              setCoverPath(path);
+              markDirty();
+            }}
+          />
+        )}
+      </div>
+
       {/* 正文 */}
-      <textarea
-        value={body}
-        onChange={(e) => {
-          setBody(e.target.value.slice(0, BODY_MAX));
-          markDirty();
-        }}
-        placeholder="用 Markdown 写正文…# 标题、**加粗**、- 列表、> 引用"
-        rows={22}
-        className="mt-8 w-full resize-y border-0 bg-transparent font-mono text-[15px] leading-[1.8] outline-none placeholder:text-muted-foreground/40"
-        maxLength={BODY_MAX}
-      />
+      <div className="mt-8 flex items-center gap-2">
+        <ImageUploadButton
+          label="插入图片"
+          onUploaded={(path) => {
+            // 在光标处插入 Markdown 图片语法
+            const syntax = `\n![图片](${path})\n`;
+            setBody((prev) => prev + syntax);
+            markDirty();
+          }}
+        />
+        <span className="text-xs text-muted-foreground">图片会插入到正文末尾，可再手动调整位置</span>
+      </div>
+
+      {preview ? (
+        <div className="prose mt-8 min-h-[30rem] rounded-[1.125rem] border border-border bg-card p-8">
+          {body.trim() ? <ReactMarkdown>{body}</ReactMarkdown> : (
+            <p className="text-sm text-muted-foreground">正文还是空的</p>
+          )}
+        </div>
+      ) : (
+        <textarea
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value.slice(0, BODY_MAX));
+            markDirty();
+          }}
+          placeholder="用 Markdown 写正文…# 标题、**加粗**、- 列表、> 引用"
+          rows={22}
+          className="mt-4 w-full resize-y border-0 bg-transparent font-mono text-[15px] leading-[1.8] outline-none placeholder:text-muted-foreground/40"
+          maxLength={BODY_MAX}
+        />
+      )}
 
       <hr className="my-10 border-border" />
 

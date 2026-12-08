@@ -3,7 +3,8 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Check, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, KeyRound, Loader2 } from 'lucide-react';
+import ImageUploadButton from '@/components/ImageUploadButton';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -17,6 +18,11 @@ const ProfileSettings = () => {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -45,6 +51,28 @@ const ProfileSettings = () => {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) return;
+    setPwdSaving(true);
+    try {
+      await api.auth.changePassword({ currentPassword, newPassword });
+      toast({ title: '密码已更新', description: '请使用新密码重新登录。' });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      window.location.href = '/login';
+    } catch (err) {
+      toast({
+        title: '修改失败',
+        description: err instanceof Error ? err.message : '请稍后重试',
+        variant: 'destructive',
+      });
+    } finally {
+      setPwdSaving(false);
     }
   };
 
@@ -119,6 +147,10 @@ const ProfileSettings = () => {
               placeholder="https://…/avatar.jpg"
               className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
             />
+            <div className="mt-2 flex items-center gap-2">
+              <ImageUploadButton label="上传头像" onUploaded={setAvatarUrl} />
+              <span className="text-xs text-muted-foreground">或直接填图片地址</span>
+            </div>
           </div>
 
           <div>
@@ -146,6 +178,79 @@ const ProfileSettings = () => {
             保存资料
           </button>
         </form>
+
+        <hr className="my-12 border-border" />
+
+        {/* 修改密码 */}
+        <section>
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <KeyRound size={17} className="text-muted-foreground" />
+            修改密码
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            修改后需要重新登录（当前所有设备上的登录状态将失效）。
+          </p>
+
+          <form onSubmit={handleChangePassword} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="currentPassword" className="mb-2 block text-sm font-medium">
+                当前密码
+              </label>
+              <input
+                id="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+              />
+            </div>
+            <div>
+              <label htmlFor="newPassword" className="mb-2 block text-sm font-medium">
+                新密码
+              </label>
+              <input
+                id="newPassword"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="至少 8 位，含字母和数字"
+                className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+              />
+            </div>
+            <div>
+              <label htmlFor="confirmNewPassword" className="mb-2 block text-sm font-medium">
+                确认新密码
+              </label>
+              <input
+                id="confirmNewPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="h-12 w-full rounded-xl border border-input bg-card px-4 text-[15px] outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+              />
+              {confirmPassword && confirmPassword !== newPassword && (
+                <p className="mt-1.5 text-xs text-destructive">两次输入不一致</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                pwdSaving ||
+                !currentPassword ||
+                newPassword.length < 8 ||
+                newPassword !== confirmPassword
+              }
+              className="flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-[15px] font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+            >
+              {pwdSaving ? <Loader2 size={16} className="animate-spin" /> : null}
+              更新密码
+            </button>
+          </form>
+        </section>
 
         <hr className="my-12 border-border" />
 
