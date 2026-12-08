@@ -195,7 +195,7 @@ const AdminDashboard = () => {
         </header>
 
         {/* Tab */}
-        <div className="mb-8 flex gap-1 border-b border-border">
+        <div className="mb-8 flex items-center gap-1 border-b border-border">
           {(
             [
               { key: 'invitations', label: '邀请', icon: <UserPlus size={15} /> },
@@ -216,6 +216,12 @@ const AdminDashboard = () => {
               {item.label}
             </button>
           ))}
+          <Link
+            to="/admin/taxonomy"
+            className="-mb-px ml-auto flex items-center gap-1.5 px-4 py-2.5 text-sm text-muted-foreground transition hover:text-foreground"
+          >
+            分类与标签
+          </Link>
         </div>
 
         {loading ? (

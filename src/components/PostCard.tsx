@@ -48,16 +48,11 @@ const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
       </Link>
 
       <div className="flex flex-1 flex-col p-6">
-        <div className="mb-3 flex items-center gap-2 text-xs">
-          {post.category_name && (
-            <span className="font-medium text-primary">{post.category_name}</span>
-          )}
-          {isDraft && (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">
-              {post.status === 'draft' ? '草稿' : '已归档'}
-            </span>
-          )}
-        </div>
+        {post.category_name && (
+          <span className="mb-2.5 self-start text-xs font-medium text-primary">
+            {post.category_name}
+          </span>
+        )}
 
         <h3 className="mb-2.5 line-clamp-2 text-[1.1875rem] font-semibold leading-snug tracking-tight">
           <Link to={`/post/${post.id}`} className="transition hover:text-primary">
@@ -65,11 +60,13 @@ const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
           </Link>
         </h3>
 
-        <p className="line-clamp-2 flex-1 text-[15px] leading-relaxed text-muted-foreground">
-          {post.excerpt || '暂无摘要'}
-        </p>
+        {post.excerpt && (
+          <p className="line-clamp-2 flex-1 text-[15px] leading-relaxed text-muted-foreground">
+            {post.excerpt}
+          </p>
+        )}
 
-        <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className={`flex items-center gap-2 text-xs text-muted-foreground ${post.excerpt ? 'mt-5' : 'mt-auto pt-5'}`}>
           <span className="font-medium text-foreground/70">{author}</span>
           <span className="opacity-40">·</span>
           <time dateTime={createdAt.toISOString()}>

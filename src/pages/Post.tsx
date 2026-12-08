@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { ArrowLeft, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Loader2, Trash2 } from 'lucide-react';
 import { api, ApiError, type ApiPostDetail, type ApiComment } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -26,8 +26,46 @@ const Post = () => {
   const [comments, setComments] = useState<ApiComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [favorited, setFavorited] = useState(false);
 
   const isAuthor = Boolean(user && post && user.id === post.author_id);
+  const canCollect = Boolean(user && user.membershipStatus === 'active');
+
+  // 收藏状态（登录且为 active 成员时查询）
+  useEffect(() => {
+    if (!user || user.membershipStatus !== 'active' || !id) {
+      setFavorited(false);
+      return;
+    }
+    let cancelled = false;
+    api.posts
+      .detail(id)
+      .then(({ post: detail }) => {
+        if (cancelled) return;
+        return api.favorites.status(detail.id);
+      })
+      .then((res) => {
+        if (!cancelled && res) setFavorited(res.favorited);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, id]);
+
+  const handleToggleFavorite = async () => {
+    if (!post) return;
+    try {
+      const res = await api.favorites.toggle(post.id);
+      setFavorited(res.favorited);
+      toast({ title: res.favorited ? '已加入收藏' : '已取消收藏' });
+    } catch (err) {
+      toast({
+        title: err instanceof Error ? err.message : '收藏失败',
+        variant: 'destructive',
+      });
+    }
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -185,6 +223,25 @@ const Post = () => {
                 className="flex items-center gap-1 rounded-full border border-border px-4 py-2 text-xs text-destructive transition hover:bg-destructive/5"
               >
                 <Trash2 size={13} /> 删除
+              </button>
+            </div>
+          )}
+
+          {/* 收藏（所有 active 成员可用） */}
+          {!isAuthor && canCollect && (
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={handleToggleFavorite}
+                aria-pressed={favorited}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition ${
+                  favorited
+                    ? 'border-primary/30 bg-primary/5 text-primary'
+                    : 'border-border text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                {favorited ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                {favorited ? '已收藏' : '收藏'}
               </button>
             </div>
           )}

@@ -281,12 +281,16 @@ export interface UpdatePostInput {
 }
 
 export const postsApi = {
-  list(params: { limit?: number; search?: string } = {}) {
+  list(params: { limit?: number; search?: string; cursor?: string; categoryId?: string } = {}) {
     const qs = new URLSearchParams();
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.search) qs.set('search', params.search);
+    if (params.cursor) qs.set('cursor', params.cursor);
+    if (params.categoryId) qs.set('categoryId', params.categoryId);
     const suffix = qs.toString() ? `?${qs}` : '';
-    return get<{ items: ApiPostSummary[] }>(`/posts${suffix}`);
+    return get<{ items: ApiPostSummary[]; nextCursor: string | null; hasMore: boolean }>(
+      `/posts${suffix}`
+    );
   },
 
   detail(idOrSlug: string) {
@@ -392,6 +396,100 @@ export const membersApi = {
 };
 
 /* ------------------------------------------------------------------ */
+/* 收藏（M1-04）                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface ApiFavoriteItem {
+  post_id: string;
+  created_at: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  status: string;
+  cover_image_path: string | null;
+  published_at: string | null;
+  post_created_at: string;
+  author_id: string;
+  author_username: string;
+  author_display_name: string | null;
+}
+
+export const favoritesApi = {
+  list() {
+    return get<{ items: ApiFavoriteItem[] }>('/favorites');
+  },
+
+  toggle(postId: string) {
+    return post<{ favorited: boolean }>(`/favorites/${postId}/toggle`);
+  },
+
+  status(postId: string) {
+    return get<{ favorited: boolean }>(`/favorites/${postId}/status`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 我的文章（M1-05）                                                     */
+/* ------------------------------------------------------------------ */
+
+export type MyPostBucket = 'draft' | 'published' | 'archived' | 'deleted';
+
+export interface ApiMyPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  status: 'draft' | 'published' | 'archived';
+  visibility: 'members' | 'public';
+  cover_image_path: string | null;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  category_id: string | null;
+  category_name: string | null;
+}
+
+export interface ApiMyPostCounts {
+  draft: number;
+  published: number;
+  archived: number;
+  deleted: number;
+}
+
+export const myPostsApi = {
+  list(bucket: MyPostBucket = 'published', limit = 50) {
+    const qs = new URLSearchParams({ bucket, limit: String(limit) });
+    return get<{ items: ApiMyPost[]; counts: ApiMyPostCounts }>(`/my-posts/mine?${qs}`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 分类与标签管理（M1-03，仅管理员可写）                                  */
+/* ------------------------------------------------------------------ */
+
+export const taxonomyAdminApi = {
+  createCategory(input: { name: string; slug: string; description?: string }) {
+    return post<{ id: string }>('/taxonomy/categories', input);
+  },
+  renameCategory(id: string, name: string) {
+    return patch<{ ok: true }>(`/taxonomy/categories/${id}`, { name });
+  },
+  deleteCategory(id: string) {
+    return del<{ ok: true }>(`/taxonomy/categories/${id}`);
+  },
+  createTag(input: { name: string; slug: string }) {
+    return post<{ id: string }>('/taxonomy/tags', input);
+  },
+  renameTag(id: string, name: string) {
+    return patch<{ ok: true }>(`/taxonomy/tags/${id}`, { name });
+  },
+  deleteTag(id: string) {
+    return del<{ ok: true }>(`/taxonomy/tags/${id}`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
 /* 上传                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -439,6 +537,9 @@ export const api = {
   members: membersApi,
   uploads: uploadsApi,
   health: healthApi,
+  favorites: favoritesApi,
+  myPosts: myPostsApi,
+  taxonomyAdmin: taxonomyAdminApi,
 };
 
 export default api;

@@ -19,6 +19,9 @@ import Edit from './pages/Edit';
 import Profile from './pages/Profile';
 import ProfileSettings from './pages/ProfileSettings';
 import AdminDashboard from './pages/AdminDashboard';
+import MyPosts from './pages/MyPosts';
+import Favorites from './pages/Favorites';
+import TaxonomyAdmin from './pages/TaxonomyAdmin';
 import NotFound from './pages/NotFound';
 
 /** 登录守卫：未登录跳转登录页并记住来源 */
@@ -117,6 +120,36 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <AdminDashboard />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/taxonomy"
+        element={
+          <RequireAuth>
+            <TaxonomyAdmin />
+          </RequireAuth>
+        }
+      />
+
+      {/* 我的 */}
+      <Route
+        path="/my-posts"
+        element={
+          <RequireAuth>
+            <RequireMember>
+              <MyPosts />
+            </RequireMember>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/favorites"
+        element={
+          <RequireAuth>
+            <RequireMember>
+              <Favorites />
+            </RequireMember>
           </RequireAuth>
         }
       />

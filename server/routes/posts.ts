@@ -51,50 +51,77 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
       isActiveMember: request.actor?.membershipStatus === 'active',
     };
     const q = z
-      .object({ limit: z.coerce.number().int().min(1).max(100).default(20), search: z.string().max(100).optional() })
+      .object({
+        limit: z.coerce.number().int().min(1).max(50).default(24),
+        /** 游标：上一页最后一条的「排序时间」，格式 ISO 字符串 */
+        cursor: z.string().max(64).optional(),
+        /** 搜索关键词（标题/摘要/正文） */
+        search: z.string().trim().max(100).optional(),
+        /** 分类过滤 */
+        categoryId: z.string().uuid().optional(),
+      })
       .safeParse(request.query);
-    const { limit, search } = q.success ? q.data : { limit: 20, search: undefined };
+    const { limit, cursor, search, categoryId } = q.success
+      ? q.data
+      : { limit: 24, cursor: undefined, search: undefined, categoryId: undefined };
 
     const params: unknown[] = [];
     let where: string;
 
     if (viewer.isActiveMember && viewer.profileId) {
-      params.push(viewer.profileId);
-      // 成员看：他人已发布 + 自己未删除的全部（含草稿/归档）
-      // 注意：自己的软删除文章不进首页列表（属于回收站，应走恢复流程）
-      where = `(p.deleted_at IS NULL AND p.status = 'published')
-               OR (p.author_id = $${params.length} AND p.deleted_at IS NULL)`;
+      // 成员看：全部已发布文章（自己与他人的）
+      // 自己的草稿 / 归档 / 软删除不进内容流，统一走「我的文章」页面
+      where = `(p.deleted_at IS NULL AND p.status = 'published')`;
     } else if (viewer.profileId) {
       // 非 active 成员：只能看 public（当前 public 关闭 → 实际为空）
-      params.push(viewer.profileId);
-      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')
-               OR (p.author_id = $${params.length} AND p.deleted_at IS NULL)`;
+      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')`;
     } else {
-      where = `p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public'`;
+      where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')`;
     }
 
+    if (categoryId) {
+      params.push(categoryId);
+      where = `${where} AND p.category_id = $${params.length}`;
+    }
+
+    // 服务端搜索：标题、摘要、正文（M1-07）
     if (search) {
       params.push(`%${search}%`);
-      where = `(${where}) AND (p.title ILIKE $${params.length} OR p.content_markdown ILIKE $${params.length})`;
+      const n = params.length;
+      where = `${where} AND (p.title ILIKE $${n} OR p.excerpt ILIKE $${n} OR p.content_markdown ILIKE $${n})`;
     }
-    params.push(limit);
+
+    // 游标分页：排序键 = COALESCE(published_at, created_at)，严格小于游标
+    const sortExpr = `COALESCE(p.published_at, p.created_at)`;
+    if (cursor) {
+      params.push(cursor);
+      where = `${where} AND ${sortExpr} < $${params.length}::timestamptz`;
+    }
+
+    params.push(limit + 1); // 多取 1 条判断是否还有下一页
 
     const result = await query(
       `SELECT p.id, p.title, p.slug, p.excerpt, p.status, p.visibility,
               p.cover_image_path,
               p.published_at, p.created_at, p.updated_at, p.category_id,
               p.author_id, pr.username AS author_username, pr.display_name AS author_display_name,
-              c.name AS category_name
+              c.name AS category_name,
+              ${sortExpr} AS sort_key
          FROM posts p
          JOIN profiles pr ON pr.id = p.author_id
          LEFT JOIN categories c ON c.id = p.category_id
         WHERE ${where}
-        ORDER BY COALESCE(p.published_at, p.created_at) DESC
+        ORDER BY ${sortExpr} DESC
         LIMIT $${params.length}`,
       params
     );
 
-    return { items: result.rows };
+    const rows = result.rows;
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const nextCursor = hasMore ? (items[items.length - 1] as { sort_key: string }).sort_key : null;
+
+    return { items, nextCursor, hasMore };
   });
 
   /** 详情 */

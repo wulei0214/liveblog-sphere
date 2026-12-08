@@ -281,9 +281,6 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         className="w-full border-0 bg-transparent text-[2.25rem] font-semibold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/40"
         maxLength={TITLE_MAX}
       />
-      <p className="mt-2 text-xs text-muted-foreground">
-        {title.length} / {TITLE_MAX}
-      </p>
 
       {/* 封面 */}
       <div className="mt-6">
@@ -323,7 +320,6 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             markDirty();
           }}
         />
-        <span className="text-xs text-muted-foreground">图片会插入到正文末尾，可再手动调整位置</span>
       </div>
 
       {preview ? (

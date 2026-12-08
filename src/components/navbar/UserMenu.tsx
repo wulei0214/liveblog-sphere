@@ -6,7 +6,7 @@
  */
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, PenLine, Settings, User, UserCircle } from 'lucide-react';
+import { Bookmark, FileText, LogOut, PenLine, Settings, User, UserCircle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -83,13 +83,28 @@ const UserMenu: React.FC = () => {
         </DropdownMenuItem>
 
         {permissions.publishPosts && (
-          <DropdownMenuItem asChild>
-            <Link to="/create" className="cursor-pointer">
-              <PenLine className="mr-2 h-4 w-4" />
-              写文章
-            </Link>
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem asChild>
+              <Link to="/my-posts" className="cursor-pointer">
+                <FileText className="mr-2 h-4 w-4" />
+                我的文章
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link to="/create" className="cursor-pointer">
+                <PenLine className="mr-2 h-4 w-4" />
+                写文章
+              </Link>
+            </DropdownMenuItem>
+          </>
         )}
+
+        <DropdownMenuItem asChild>
+          <Link to="/favorites" className="cursor-pointer">
+            <Bookmark className="mr-2 h-4 w-4" />
+            我的收藏
+          </Link>
+        </DropdownMenuItem>
 
         {isAdminUser && (
           <DropdownMenuItem asChild>

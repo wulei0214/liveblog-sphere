@@ -186,8 +186,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
               placeholder="写下你的看法…"
               className="w-full resize-y rounded-xl border border-input bg-card p-4 text-[15px] leading-relaxed outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
             />
-            <div className="mt-3 flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">{content.length} / 4000</span>
+            <div className="mt-3 flex items-center justify-end">
               <button
                 type="submit"
                 disabled={!content.trim() || submitting}

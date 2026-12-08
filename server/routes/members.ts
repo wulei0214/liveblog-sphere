@@ -25,17 +25,19 @@ export default async function memberRoutes(app: FastifyInstance): Promise<void> 
   const guard = { preHandler: requirePermission('manage_members') };
 
   /** 成员列表（含状态与权限） */
-  /** 单个成员公开资料（active 成员之间可互看白名单字段） */
+  /** 单个成员公开资料（M1-02：只返回白名单字段） */
   app.get('/:id', { preHandler: requireMember }, async (request) => {
     const { id } = request.params as { id: string };
     const schema = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!schema.test(id)) throw new HttpError(400, 'invalid_argument', '成员 ID 格式不正确');
 
+    // 只返回公开字段：username / display_name / avatar_url / bio / created_at
+    // 不返回 join_method、status 等内部字段
     const member = await queryOne(
       `SELECT p.id, p.username, p.display_name, p.avatar_url, p.bio, p.created_at,
-              m.status, m.join_method, m.joined_at
+              m.joined_at
          FROM profiles p
-         LEFT JOIN memberships m ON m.user_id = p.id
+         LEFT JOIN memberships m ON m.user_id = p.id AND m.status = 'active'
         WHERE p.id = $1`,
       [id]
     );
