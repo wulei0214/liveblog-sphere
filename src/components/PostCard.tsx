@@ -1,43 +1,38 @@
 
 /**
- * 文章卡片组件
- * 
- * 在首页和分类页面中显示文章预览卡片
- * 包含文章标题、摘要、元数据和操作按钮
+ * 文章卡片（视觉层重写）
+ *
+ * 设计目标：降低信息噪音、突出标题与摘要，元信息压缩为一行。
+ * 保留原有 props 契约（post / index），首页、个人页、标签页无需改动调用方。
  */
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Calendar, Clock, Eye, Pencil, Tag as TagIcon, Bookmark, BookmarkCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bookmark, BookmarkCheck, Pencil } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { getCategoryById, getTagById } from '../lib/data';
 import type { Post } from '../repositories/postRepository';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFavoritePostIds, toggleFavoritePost } from '../lib/favorites.js';
-import { Button } from '@/components/ui/button';
-import { useTheme } from '../contexts/ThemeContext';
-import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 
-// 组件属性接口
 interface PostCardProps {
-  post: Post;         // 文章数据
-  index: number;      // 卡片索引，用于动画延迟
+  post: Post;
+  index: number;
 }
 
-/**
- * 文章卡片组件
- * 展示文章预览信息，提供链接和操作按钮
- * 
- * @param post 文章数据对象
- * @param index 卡片索引，用于动画延迟
- */
+/** 无封面时的占位：取标题首字生成柔和渐变块，避免大片空白 */
+const CoverFallback: React.FC<{ title: string }> = ({ title }) => (
+  <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-accent via-secondary to-muted">
+    <span className="select-none text-4xl font-semibold text-primary/25">
+      {title.trim().slice(0, 1) || '文'}
+    </span>
+  </div>
+);
+
 const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
-  // 获取分类信息
   const category = post.categoryId ? getCategoryById(post.categoryId) : null;
   const { user, isAdminUser } = useAuth();
-  const { theme } = useTheme();
   const navigate = useNavigate();
   const [isFavorite, setIsFavorite] = useState(false);
 
@@ -45,141 +40,130 @@ const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
     setIsFavorite(user?.id ? getFavoritePostIds(user.id).includes(post.id) : false);
   }, [user?.id, post.id]);
 
-  const handleToggleFavorite = () => {
+  const handleToggleFavorite = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     if (!user) {
       toast.error('请先登录后再收藏');
       navigate('/login');
       return;
     }
-
-    const nextFavorite = toggleFavoritePost(user.id, post.id);
-    if (nextFavorite === null) {
-      toast.error('收藏操作失败，请检查浏览器本地存储后重试');
+    const next = toggleFavoritePost(user.id, post.id);
+    if (next === null) {
+      toast.error('收藏操作失败');
       return;
     }
-
-    setIsFavorite(nextFavorite);
-    toast.success(nextFavorite ? '已加入收藏' : '已取消收藏');
+    setIsFavorite(next);
+    toast.success(next ? '已加入收藏' : '已取消收藏');
   };
-  
-  // 获取主要标签（最多显示2个）
-  const tags = post.tags && post.tags.length > 0 
-    ? post.tags.slice(0, 2).map(tagId => getTagById(tagId)).filter(Boolean)
+
+  const tags = post.tags?.length
+    ? post.tags.slice(0, 2).map((tagId) => getTagById(tagId)).filter(Boolean)
     : [];
-  
-  // 确保创建日期是Date对象
-  const createdAt = post.createdAt instanceof Date 
-    ? post.createdAt 
-    : new Date(post.createdAt);
-  
+
+  const createdAt = post.createdAt instanceof Date ? post.createdAt : new Date(post.createdAt);
+  const authorName = post.author?.username || '匿名';
+  const initial = authorName.trim().slice(0, 1).toUpperCase();
+
   return (
-    <div className="h-full" data-card-index={index}>
-      <Card className={`h-full flex flex-col transition-all duration-300 hover:shadow-lg hover:-translate-y-1`}>
-        {/* 文章特色图片 */}
-        {post.image && (
-          <div className="relative w-full h-48 overflow-hidden">
-            <img 
-              src={post.image} 
-              alt={post.title} 
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-            />
-            {category && (
-              <div className="absolute top-3 left-3 z-10">
-                <Link to={`/category/${category.slug}`}>
-                  <span className="inline-block bg-primary/80 backdrop-blur-sm text-white text-xs px-3 py-1 rounded-full">
-                    {category.name}
-                  </span>
-                </Link>
-              </div>
+    <article
+      className="card-hover group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card"
+      data-card-index={index}
+    >
+      {/* 封面 */}
+      <Link to={`/post/${post.id}`} className="block aspect-[16/9] overflow-hidden bg-muted">
+        {post.image ? (
+          <img
+            src={post.image}
+            alt={post.title}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          />
+        ) : (
+          <CoverFallback title={post.title} />
+        )}
+      </Link>
+
+      <div className="flex flex-1 flex-col p-5">
+        {/* 分类 */}
+        {category && (
+          <Link
+            to={`/category/${category.slug}`}
+            className="mb-2 w-fit text-[11px] font-medium uppercase tracking-wider text-primary/80 hover:text-primary"
+          >
+            {category.name}
+          </Link>
+        )}
+
+        {/* 标题 */}
+        <h3 className="mb-2 line-clamp-2 text-[1.0625rem] font-semibold leading-snug tracking-tight">
+          <Link to={`/post/${post.id}`} className="transition-colors hover:text-primary">
+            {post.title}
+          </Link>
+        </h3>
+
+        {/* 摘要 */}
+        <p className="line-clamp-2 flex-1 text-sm leading-relaxed text-muted-foreground">
+          {post.excerpt || '暂无摘要'}
+        </p>
+
+        {/* 元信息一行 */}
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
+              {initial}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {authorName}
+              <span className="mx-1.5 opacity-50">·</span>
+              {formatDistanceToNow(createdAt, { addSuffix: true, locale: zhCN })}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {isAdminUser && (
+              <Link
+                to={`/edit/${post.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="rounded p-1.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-primary group-hover:opacity-100"
+                aria-label="编辑文章"
+              >
+                <Pencil size={14} />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={isFavorite ? '取消收藏' : '收藏文章'}
+              className={`rounded p-1.5 transition hover:bg-muted ${
+                isFavorite ? 'text-primary' : 'text-muted-foreground hover:text-primary'
+              }`}
+            >
+              {isFavorite ? <BookmarkCheck size={14} className="fill-current" /> : <Bookmark size={14} />}
+            </button>
+          </div>
+        </div>
+
+        {/* 标签：悬浮时才显示，减少静态噪音 */}
+        {tags.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {tags.map(
+              (tag) =>
+                tag && (
+                  <Link
+                    key={tag.id}
+                    to={`/tag/${tag.slug}`}
+                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition hover:bg-accent hover:text-accent-foreground"
+                  >
+                    #{tag.name}
+                  </Link>
+                )
             )}
           </div>
         )}
-        
-        <CardHeader className="pb-2">
-          {/* 文章标题 */}
-          <Link to={`/post/${post.id}`}>
-            <h3 className="text-xl font-bold hover:text-primary transition-colors line-clamp-2 min-h-[3.5rem]">
-              {post.title}
-            </h3>
-          </Link>
-        </CardHeader>
-        
-        <CardContent className="pb-2 flex-grow">
-          {/* 文章摘要 */}
-          <p className={`line-clamp-2 text-sm min-h-[2.5rem] ${
-            theme === 'dark' ? 'text-gray-300' : 'text-gray-600'
-          }`}>
-            {post.excerpt}
-          </p>
-          
-          <div className="flex flex-wrap items-center justify-between text-xs text-gray-500 dark:text-gray-400 mt-4">
-            {/* 文章元信息 */}
-            <div className="flex items-center space-x-4">
-              {/* 发布时间 */}
-              <div className="flex items-center">
-                <Calendar className="h-3 w-3 mr-1" />
-                <span>
-                  {formatDistanceToNow(createdAt, { 
-                    addSuffix: true,
-                    locale: zhCN
-                  })}
-                </span>
-              </div>
-              
-              {/* 阅读时间 */}
-              <div className="flex items-center">
-                <Clock className="h-3 w-3 mr-1" />
-                <span>{post.readTime || 5} 分钟</span>
-              </div>
-            </div>
-            
-            {/* 文章标签 */}
-            {tags.length > 0 && (
-              <div className="flex mt-2 md:mt-0 items-center">
-                <TagIcon className="h-3 w-3 mr-1" />
-                <div className="flex space-x-1">
-                  {tags.map(tag => tag && (
-                    <Link key={tag.id} to={`/tag/${tag.slug}`}>
-                      <span className="text-xs hover:text-primary transition-colors">
-                        {tag.name}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </CardContent>
-        
-        <CardFooter className="pt-2 mt-auto">
-          {/* 操作按钮 */}
-          <div className="flex justify-between items-center w-full">
-            <Button type="button" variant="ghost" size="sm" className={isFavorite ? 'text-primary hover:text-primary' : 'text-gray-500 hover:text-primary'} onClick={handleToggleFavorite} aria-pressed={isFavorite} aria-label={isFavorite ? '取消收藏文章' : '收藏文章'}>
-              {isFavorite ? <BookmarkCheck size={14} className="mr-1 fill-current" /> : <Bookmark size={14} className="mr-1" />}
-              <span className="text-xs">{isFavorite ? '已收藏' : '收藏'}</span>
-            </Button>
-            
-            <div className="flex gap-2">
-              <Link to={`/post/${post.id}`}>
-                <Button variant="outline" size="sm" className="flex items-center gap-1">
-                  <Eye size={14} />
-                  预览
-                </Button>
-              </Link>
-              
-              {isAdminUser && (
-                <Link to={`/edit/${post.id}`}>
-                  <Button variant="outline" size="sm" className="flex items-center gap-1">
-                    <Pencil size={14} />
-                    编辑
-                  </Button>
-                </Link>
-              )}
-            </div>
-          </div>
-        </CardFooter>
-      </Card>
-    </div>
+      </div>
+    </article>
   );
 };
 

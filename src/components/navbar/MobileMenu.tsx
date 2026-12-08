@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Home, BookOpen, Music, Radio, Settings, User, LogOut } from 'lucide-react';
+import { Home, Settings, User, LogOut } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
@@ -22,16 +22,6 @@ const navLinks = [
     name: '首页',
     path: '/',
     icon: <Home size={18} />
-  },
-  {
-    name: '音乐',
-    path: '/music',
-    icon: <Music size={18} />
-  },
-  {
-    name: '听闻',
-    path: '/heard',
-    icon: <Radio size={18} />
   }
 ];
 

@@ -1,55 +1,42 @@
 
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { Home, BookOpen, Music, Radio, Settings } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Home, PenLine, Settings } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
+/**
+ * 桌面导航
+ * 已移除「音乐 / 听闻」实验入口（与社区定位无关，且存在死链）。
+ */
 const DesktopNav = () => {
-  const { isAdminUser } = useAuth();
-  
-  // 基础导航链接数据
-  const navLinks = [
-    {
-      name: '首页',
-      path: '/',
-      icon: <Home size={18} />
-    },
-    {
-      name: '音乐',
-      path: '/music',
-      icon: <Music size={18} />
-    },
-    {
-      name: '听闻',
-      path: '/heard',
-      icon: <Radio size={18} />
-    }
-  ];
-  
-  // 管理员专用导航链接
-  const adminLinks = isAdminUser ? [
-    {
-      name: '后台管理',
-      path: '/admin',
-      icon: <Settings size={18} />
-    }
-  ] : [];
+  const { isAdminUser, isAuthenticated } = useAuth();
+  const location = useLocation();
 
-  // 合并所有链接
-  const allLinks = [...navLinks, ...adminLinks];
+  const links = [
+    { name: '首页', path: '/', icon: <Home size={16} />, show: true },
+    { name: '写文章', path: '/create', icon: <PenLine size={16} />, show: isAuthenticated },
+    { name: '后台', path: '/admin', icon: <Settings size={16} />, show: isAdminUser },
+  ].filter((l) => l.show);
 
   return (
-    <nav className="hidden md:flex items-center space-x-1">
-      {allLinks.map((link) => (
-        <Link
-          key={link.path}
-          to={link.path}
-          className="flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors hover:bg-accent"
-        >
-          <span className="mr-1.5">{link.icon}</span>
-          {link.name}
-        </Link>
-      ))}
+    <nav className="hidden items-center gap-1 md:flex">
+      {links.map((link) => {
+        const active = location.pathname === link.path;
+        return (
+          <Link
+            key={link.path}
+            to={link.path}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm transition ${
+              active
+                ? 'bg-accent font-medium text-accent-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            {link.icon}
+            {link.name}
+          </Link>
+        );
+      })}
     </nav>
   );
 };

@@ -21,8 +21,20 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				sans: ['Inter', 'sans-serif'],
-				serif: ['Playfair Display', 'serif'],
+				// 系统字体栈：不依赖外部字体 CDN（国内 Google Fonts 不可用，会导致字体回退）
+				sans: [
+					'Inter',
+					'Inter var',
+					'-apple-system',
+					'BlinkMacSystemFont',
+					'Segoe UI',
+					'PingFang SC',
+					'Hiragino Sans GB',
+					'Microsoft YaHei',
+					'HarmonyOS Sans SC',
+					'sans-serif',
+				],
+				serif: ['Georgia', 'Songti SC', 'SimSun', 'serif'],
 			},
 			colors: {
 				border: 'hsl(var(--border))',
@@ -73,6 +85,10 @@ export default {
 				lg: 'var(--radius)',
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'
+			},
+			boxShadow: {
+				soft: '0 1px 2px hsl(var(--foreground) / 0.04), 0 8px 24px -12px hsl(var(--foreground) / 0.12)',
+				lift: '0 12px 28px -12px hsl(var(--foreground) / 0.18), 0 2px 6px -2px hsl(var(--foreground) / 0.08)',
 			},
 			keyframes: {
 				'accordion-down': {

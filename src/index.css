@@ -1,89 +1,92 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * 字体说明：不再从 Google Fonts 加载（国内无法访问，会导致字体回退）。
+ * 使用系统字体栈：中文走 PingFang/微软雅黑/鸿蒙，英文走 Inter（若系统有）或系统无衬线。
+ */
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222.2 84% 4.9%;
+    /* 暖白底 + 墨绿强调：比冷灰更有质感，接近成熟写作产品的克制风格 */
+    --background: 40 25% 98.5%;
+    --foreground: 160 18% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 160 18% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 160 18% 12%;
 
-    --primary: 210 40% 16%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 158 45% 22%;
+    --primary-foreground: 40 30% 98%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 150 12% 94%;
+    --secondary-foreground: 158 25% 18%;
 
-    --muted: 210 40% 93%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 40 12% 94%;
+    --muted-foreground: 160 8% 42%;
 
-    --accent: 210 40% 94%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 158 30% 93%;
+    --accent-foreground: 158 35% 18%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    --border: 40 12% 89%;
+    --input: 40 12% 89%;
+    --ring: 158 45% 30%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 40 20% 97%;
+    --sidebar-foreground: 160 12% 25%;
+    --sidebar-primary: 158 45% 22%;
+    --sidebar-primary-foreground: 40 30% 98%;
+    --sidebar-accent: 158 25% 94%;
+    --sidebar-accent-foreground: 158 30% 18%;
+    --sidebar-border: 40 12% 89%;
+    --sidebar-ring: 158 45% 30%;
   }
 
   .dark {
-    --background: 223 47% 11%;
-    --foreground: 210 40% 98%;
+    --background: 165 20% 8%;
+    --foreground: 40 20% 96%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 165 18% 11%;
+    --card-foreground: 40 20% 96%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 165 18% 11%;
+    --popover-foreground: 40 20% 96%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: 158 50% 62%;
+    --primary-foreground: 165 30% 10%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 165 14% 16%;
+    --secondary-foreground: 40 20% 96%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 165 14% 16%;
+    --muted-foreground: 160 10% 62%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 165 20% 18%;
+    --accent-foreground: 158 40% 80%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --border: 165 14% 20%;
+    --input: 165 14% 20%;
+    --ring: 158 45% 55%;
+
+    --sidebar-background: 165 18% 10%;
+    --sidebar-foreground: 40 15% 92%;
+    --sidebar-primary: 158 50% 62%;
+    --sidebar-primary-foreground: 165 30% 10%;
+    --sidebar-accent: 165 16% 16%;
+    --sidebar-accent-foreground: 40 15% 92%;
+    --sidebar-border: 165 14% 20%;
+    --sidebar-ring: 158 45% 55%;
   }
 }
 
@@ -92,41 +95,110 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
   body {
-    @apply font-sans;
+    @apply bg-background text-foreground;
+    font-family: 'Inter', 'Inter var', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'HarmonyOS Sans SC', sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
+  /* 标题不再使用衬线（衬线字体在国内不可靠），改用紧字距的高字重 */
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif tracking-tight;
+    @apply font-semibold tracking-tight;
+    font-family: inherit;
   }
 
+  /* 正文排版 */
   .prose {
-    @apply max-w-none;
+    @apply max-w-none text-[1.0625rem] leading-[1.85];
   }
 
-  .card-hover {
-    @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+  .prose h1, .prose h2, .prose h3 {
+    @apply mt-10 mb-4 scroll-mt-24;
   }
 
+  .prose p {
+    @apply my-5;
+  }
+
+  .prose img {
+    @apply rounded-lg my-8;
+  }
+
+  .prose blockquote {
+    @apply border-l-2 border-primary/40 pl-5 italic text-muted-foreground my-6;
+  }
+
+  .prose code {
+    @apply rounded bg-muted px-1.5 py-0.5 text-[0.9em];
+  }
+
+  .prose pre {
+    @apply rounded-lg bg-muted p-4 overflow-x-auto my-6;
+  }
+
+  .prose a {
+    @apply text-primary underline underline-offset-4 decoration-primary/30 hover:decoration-primary;
+  }
+
+  /* 页面容器 */
   .page-container {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 py-8 min-h-[calc(100vh-64px)] mt-16;
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8 py-10 min-h-[calc(100vh-4rem)];
+  }
+
+  /* 卡片悬停：轻微上浮 + 柔和阴影，不用生硬的 translate */
+  .card-hover {
+    @apply transition-[box-shadow,transform] duration-300 ease-out;
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -12px hsl(var(--foreground) / 0.18), 0 2px 6px -2px hsl(var(--foreground) / 0.08);
   }
 
   .glassmorphism {
-    @apply bg-white/60 backdrop-blur-md border border-white/20;
-  }
-  
-  .dark .glassmorphism {
-    @apply bg-black/60 backdrop-blur-md border border-gray-800;
-  }
-  
-  /* 搜索框样式 */
-  input::placeholder {
-    @apply text-gray-400 dark:text-gray-500;
+    @apply border border-border/60 bg-background/80 backdrop-blur-md;
   }
 
-  /* 添加自定义暗色模式背景，确保整个页面统一 */
-  .dark body {
-    @apply bg-[#1a1d2d] text-white;
+  input::placeholder {
+    @apply text-muted-foreground/70;
+  }
+
+  /* 细线分隔 */
+  .hairline {
+    @apply border-t border-border/70;
+  }
+}
+
+@layer utilities {
+  /* 多行截断 */
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* 渐变文字（用于 Hero 标题强调） */
+  .text-gradient {
+    background: linear-gradient(120deg, hsl(var(--primary)), hsl(158 40% 40%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .shadow-soft {
+    box-shadow: 0 1px 2px hsl(var(--foreground) / 0.04), 0 8px 24px -12px hsl(var(--foreground) / 0.12);
   }
 }
