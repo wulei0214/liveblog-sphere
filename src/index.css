@@ -4,60 +4,60 @@
 @tailwind utilities;
 
 /*
- * 视觉基准：Apple 官网风格
+ * 视觉基准：jbenergies.com 设计语言（2026-12-08 起）
  * ---------------------------------------------------------------------------
- * 1. 纯白背景 + 中性灰卡（#f5f5f7），不用暖色/彩色底
- * 2. 文字三级：主 #1d1d1f、次 #6e6e73、分割线 #d2d2d7
- * 3. 单一强调色：Apple Blue #0071e3，只用于可交互元素
- * 4. 字体：SF Pro / -apple-system 栈，中文回退 PingFang SC
- * 5. 大字号 + 紧字距（tracking-tight）营造标题气势
- * 6. 几乎不用阴影，用留白、灰底层与细边框建立层次
- * 7. 圆角：卡片 18px，按钮胶囊形
+ * 1. 纯白背景 + 中性灰卡，hero 可用深色大图压场
+ * 2. 文字三级：主 #1a1a1a、次 #666666、分割线 #d2d2d7
+ * 3. 单一强调色：青色 Teal（hsl(168 68% 42%)），用于标题收尾词与可交互元素
+ * 4. 字体：-apple-system 栈，中文回退 PingFang SC
+ * 5. 排版节奏：章节编号（01 / 章节名）、标题两行断行、末行强调色收尾
+ * 6. 大量留白 + 细分隔线建立层次，几乎不用阴影
+ * 7. 滚动驱动入场（fade-up），hero 一次性级联入场
  * ---------------------------------------------------------------------------
  */
 
 @layer base {
   :root {
     --background: 0 0% 100%;
-    --foreground: 0 0% 11%;
+    --foreground: 0 0% 10%;
 
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 11%;
+    --card-foreground: 0 0% 10%;
 
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 11%;
 
-    /* Apple Blue */
-    --primary: 211 100% 44%;
+    /* 强调色：Teal（取自 jbenergies #1ABC9C 一系） */
+    --primary: 168 68% 42%;
     --primary-foreground: 0 0% 100%;
 
     /* 灰底层 #f5f5f7 */
     --secondary: 240 5% 96%;
-    --secondary-foreground: 0 0% 11%;
+    --secondary-foreground: 0 0% 10%;
 
     --muted: 240 5% 96%;
-    --muted-foreground: 0 0% 44%;
+    --muted-foreground: 0 0% 40%;
 
     --accent: 240 5% 96%;
-    --accent-foreground: 0 0% 11%;
+    --accent-foreground: 0 0% 10%;
 
     --destructive: 4 90% 58%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 240 3% 85%;
     --input: 240 3% 85%;
-    --ring: 211 100% 44%;
+    --ring: 168 68% 42%;
 
     --radius: 1.125rem;
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 0 0% 11%;
-    --sidebar-primary: 211 100% 44%;
+    --sidebar-primary: 168 68% 42%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 5% 96%;
     --sidebar-accent-foreground: 0 0% 11%;
     --sidebar-border: 240 3% 85%;
-    --sidebar-ring: 211 100% 44%;
+    --sidebar-ring: 168 68% 42%;
   }
 
   .dark {
@@ -70,7 +70,7 @@
     --popover: 240 4% 9%;
     --popover-foreground: 0 0% 96%;
 
-    --primary: 211 100% 52%;
+    --primary: 168 62% 48%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 240 4% 14%;
@@ -87,16 +87,16 @@
 
     --border: 240 4% 20%;
     --input: 240 4% 20%;
-    --ring: 211 100% 52%;
+    --ring: 168 62% 48%;
 
     --sidebar-background: 240 4% 9%;
     --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 211 100% 52%;
+    --sidebar-primary: 168 62% 48%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 4% 14%;
     --sidebar-accent-foreground: 0 0% 96%;
     --sidebar-border: 240 4% 20%;
-    --sidebar-ring: 211 100% 52%;
+    --sidebar-ring: 168 62% 48%;
   }
 }
 
@@ -224,12 +224,13 @@
     overflow: hidden;
   }
 
-  /* 标题超大字号 + 负字距（Hero 用） */
+  /* 标题超大字号 + 负字距（Hero 用）；jbenergies 式三行断行收尾强调 */
   .text-hero {
-    font-size: clamp(2.5rem, 6vw, 4.5rem);
-    line-height: 1.04;
+    font-size: clamp(2.75rem, 6.5vw, 5rem);
+    line-height: 1.05;
     letter-spacing: -0.035em;
     font-weight: 600;
+    text-transform: none;
   }
 
   .text-display {
@@ -237,6 +238,42 @@
     line-height: 1.1;
     letter-spacing: -0.028em;
     font-weight: 600;
+  }
+
+  /* jbenergies 式章节编号：01 / 章节名 */
+  .section-eyebrow {
+    @apply mb-4 flex items-center gap-3 text-xs font-medium uppercase tracking-[0.18em] text-primary;
+  }
+  .section-eyebrow::after {
+    content: '';
+    @apply h-px w-10 bg-primary/40;
+  }
+
+  /* 编号步骤条目：01 标题 —— jbenergies 的步骤节奏 */
+  .step-number {
+    @apply text-sm font-semibold tabular-nums text-primary;
+  }
+
+  /* 滚动驱动入场（IntersectionObserver 挂 .reveal） */
+  .reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .reveal-delay-1 { transition-delay: 0.08s; }
+  .reveal-delay-2 { transition-delay: 0.16s; }
+  .reveal-delay-3 { transition-delay: 0.24s; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reveal {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
   }
 
   .shadow-apple {

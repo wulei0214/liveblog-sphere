@@ -31,7 +31,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, index }) => {
 
   return (
     <article
-      className="card-apple group flex h-full flex-col overflow-hidden"
+      className="card-apple reveal group flex h-full flex-col overflow-hidden"
       data-card-index={index}
     >
       <Link to={`/post/${post.id}`} className="block aspect-[16/10] overflow-hidden bg-secondary">

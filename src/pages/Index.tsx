@@ -8,6 +8,7 @@
  * - 无多余小字：只在必要处给数量与状态
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReveal } from '@/hooks/useReveal';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Loader2, Search } from 'lucide-react';
 import { api, ApiError, type ApiPostSummary, type ApiTaxonomy } from '@/lib/api';
@@ -29,6 +30,7 @@ const Index = () => {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const listRef = useReveal<HTMLDivElement>();
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
 
@@ -109,19 +111,33 @@ const Index = () => {
     <>
       <Navbar />
 
-      {/* Hero */}
+      {/* Hero —— jbenergies 式：eyebrow 引导行 + 三行断行标题，末行强调色收尾 */}
       <section className="border-b border-border">
-        <div className="mx-auto w-full max-w-6xl px-6 pb-14 pt-20 sm:px-8 sm:pb-16 sm:pt-24">
-          <h1 className="max-w-3xl text-[2.5rem] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[3.25rem]">
-            {isActiveMember
-              ? `欢迎回来，${user?.display_name || user?.username}`
-              : '认真写，给愿意读的人'}
+        <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-20 sm:px-8 sm:pb-20 sm:pt-28">
+          <div className="animate-rise">
+            <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="h-px w-10 bg-border" aria-hidden />
+              一个由邀请加入的小型社区
+            </p>
+          </div>
+          <h1 className="mt-6 max-w-3xl animate-rise delay-1 text-hero">
+            {isActiveMember ? (
+              <>
+                欢迎回来，
+                <br />
+                {user?.display_name || user?.username}
+              </>
+            ) : (
+              <>
+                认真写，
+                <br />
+                给愿意读的人。
+                <br />
+                <span className="text-primary">文章不出圈子。</span>
+              </>
+            )}
           </h1>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground">
-            一个由邀请加入的小型社区。成员在这里发布文章、讨论观点。
-          </p>
-
-          <div className="mt-9 flex flex-wrap items-center gap-3">
+          <div className="mt-10 flex flex-wrap items-center gap-3 animate-rise delay-2">
             {isAuthenticated ? (
               <Link
                 to="/create"
@@ -140,16 +156,17 @@ const Index = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="inline-flex items-center rounded-full border border-border px-6 py-3 text-[15px] font-medium transition hover:bg-secondary"
+                  className="group inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 text-[15px] font-medium transition hover:bg-secondary"
                 >
                   用邀请码加入
+                  <ArrowRight size={15} className="text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </>
             )}
           </div>
 
           {/* 搜索 */}
-          <div className="relative mt-10 max-w-xl">
+          <div className="relative mt-12 max-w-xl animate-rise delay-3">
             <Search className="pointer-events-none absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
@@ -196,8 +213,18 @@ const Index = () => {
         </div>
       )}
 
-      {/* 文章列表 */}
-      <main className="mx-auto w-full max-w-6xl px-6 pb-20 pt-12 sm:px-8">
+      {/* 文章列表 —— jbenergies 式章节编号 */}
+      <main ref={listRef} className="mx-auto w-full max-w-6xl px-6 pb-20 pt-14 sm:px-8">
+        {!loading && !error && (
+          <div className="reveal mb-10">
+            <p className="section-eyebrow">
+              <span className="text-foreground/80">{hasFilter ? '筛选' : '最新'}</span>
+            </p>
+            <h2 className="text-display">
+              {hasFilter ? '筛选结果' : '来自成员的最新文章'}
+            </h2>
+          </div>
+        )}
         {loading ? (
           <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
