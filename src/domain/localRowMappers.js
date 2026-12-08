@@ -3,7 +3,7 @@
  *
  * CORE-01 的 DTO/Row 分离交付：旧 localStorage 里的 users/posts JSON 是遗留 Row，
  * 本文件把它们映射为 src/domain 的领域类型，并落实 V1.1 废弃字段的映射规则
- * （依据 docs/DATABASE-DESIGN.md §9 迁移映射 :327-344）。
+ * （依据 docs/数据库设计说明.md §9 迁移映射 :327-344）。
  *
  * 映射规则（废弃字段的去向，与迁移映射表逐条对应）：
  * - password / lastLogin / email / phone：不映射（认证凭据由 Auth provider 管理）

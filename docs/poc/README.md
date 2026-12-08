@@ -2,7 +2,7 @@
 
 - 状态：**执行包已就绪，等待 POC 项目创建授权落地**
 - 更新：2026-12-07
-- 依据：`docs/IMPLEMENTATION-BACKLOG.md` §1、`docs/DECISION-BASELINE-V1.1.md`、`docs/SECURITY-THREAT-MODEL.md`
+- 依据：`docs/后续开发任务清单.md` §1、`docs/正式决策基线-V1.1.md`、`docs/安全威胁模型.md`
 
 ## 0. 当前阻塞点（一句话）
 
@@ -61,13 +61,13 @@
 
 | 文件 | 用途 |
 |---|---|
-| **`POC-EXECUTION-2026-12-07.md`** | **首次真实执行记录**（migration/seed/PGroonga/RLS 矩阵全部实测值与未完成项） |
+| **`概念验证执行记录-2026-12-07.md`** | **首次真实执行记录**（migration/seed/PGroonga/RLS 矩阵全部实测值与未完成项） |
 | `supabase/migrations/20261207000001_poc_identity_content_schema.sql` | POC 身份+内容 schema（**已在 POC 项目执行**） |
 | `supabase/seed/poc_synthetic_data.sql` | 合成数据 seed（**已灌入 POC 项目**） |
-| `docs/poc/poc-test-accounts.md` | Auth 用户创建与 profile 绑定清单 |
-| `docs/poc/C1-01-execution-pack.md` | 区域/Auth/邮件/微信/Storage 测试矩阵与证据模板 |
-| `docs/poc/C1-02-pgroonga-pack.md` | PGroonga 扩展/中文语料/查询质量/RLS 隔离 |
-| `docs/poc/C2-01-compliance-pack.md` | 数据流台账、境外接收方、注销/匿名化、日志保留审查问卷 |
+| `docs/poc/概念验证测试账号清单.md` | Auth 用户创建与 profile 绑定清单 |
+| `docs/poc/执行包-C1-01.md` | 区域/Auth/邮件/微信/Storage 测试矩阵与证据模板 |
+| `docs/poc/执行包-C1-02.md` | PGroonga 扩展/中文语料/查询质量/RLS 隔离 |
+| `docs/poc/执行包-C2-01.md` | 数据流台账、境外接收方、注销/匿名化、日志保留审查问卷 |
 
 ## 3.1 已完成 vs 未完成（2026-12-07 首批）
 
@@ -87,7 +87,7 @@
 |---|---|---|
 | seed 列名与 migration 表定义一致性 | 脚本解析 migration 的 15 张表列定义，逐个比对 seed 的 69 个 INSERT 列 | **0 错误**（15 表 / 69 列全部匹配） |
 | migration 与设计稿同步 | migration 由 `docs/sql/identity-content-schema-reference.sql` v1.2.0 生成，头部标注维护规则 | 已同步 |
-| C2 合规自查 5.1–5.4 | 邮箱/手机号/凭据/敏感日志扫描 | 见 `C2-01-compliance-pack.md` §5 |
+| C2 合规自查 5.1–5.4 | 邮箱/手机号/凭据/敏感日志扫描 | 见 `执行包-C2-01.md` §5 |
 
 **尚未验证**（本机无 Docker/psql/Supabase CLI，无法执行）：
 - migration 的 SQL 语法与执行结果；

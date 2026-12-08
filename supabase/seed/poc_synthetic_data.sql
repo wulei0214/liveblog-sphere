@@ -6,12 +6,12 @@
 -- 执行身份：postgres / service_role（需绕过 RLS 写入业务表）。
 -- 幂等：全部使用固定 UUID + ON CONFLICT DO NOTHING，可重复执行。
 --
--- 覆盖的验证身份矩阵（见 docs/poc/C1-01-execution-pack.md §2）：
+-- 覆盖的验证身份矩阵（见 docs/poc/执行包-C1-01.md §2）：
 --   owner / publisher / reader / manager(manage_members only) / moderator(moderate_content only)
 --   / suspended / removed / anonymized(tombstone) / 无 profile 的 Auth-only 用户（见账号清单文档）
 --
 -- 说明：profiles.auth_user_id 一律为 NULL。POC 中需先创建真实 Auth 用户，
--- 再按 docs/poc/poc-test-accounts.md 的映射执行 UPDATE 绑定；禁止在 seed 里伪造 auth.users。
+-- 再按 docs/poc/概念验证测试账号清单.md 的映射执行 UPDATE 绑定；禁止在 seed 里伪造 auth.users。
 -- =============================================================================
 
 BEGIN;
@@ -152,7 +152,7 @@ VALUES
   -- 2026-12-07 实测：尝试插入 public 文章被触发器拒绝，报
   --   "Public post publishing is disabled for this community"
   -- 这正是 community_settings.public_posts_enabled=false 的预期行为，
-  -- 已作为 C1-01 负向用例（客户端不可写 public）通过。详见 docs/poc/C1-01-execution-pack.md §2。
+  -- 已作为 C1-01 负向用例（客户端不可写 public）通过。详见 docs/poc/执行包-C1-01.md §2。
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.post_tags (post_id, tag_id) VALUES
@@ -184,7 +184,7 @@ ON CONFLICT DO NOTHING;
 COMMIT;
 
 -- =============================================================================
--- 执行后自检（期望结果见 docs/poc/C1-01-execution-pack.md §3）
+-- 执行后自检（期望结果见 docs/poc/执行包-C1-01.md §3）
 -- =============================================================================
 -- SELECT status, count(*) FROM public.community_memberships GROUP BY 1 ORDER BY 1;  -- active 5 / removed 2 / suspended 1
 -- SELECT permission_code, count(*) FROM public.member_permissions WHERE is_active GROUP BY 1 ORDER BY 1;

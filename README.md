@@ -115,13 +115,13 @@ rsync -av dist/ ubuntu@<host>:/opt/liveblog/web/
 
 | 文档 | 用途 |
 |---|---|
-| [产品需求](docs/PRODUCT-REQUIREMENTS.md) | 定位、范围、权限、验收 |
-| [技术架构](docs/ARCHITECTURE.md) | 分层、数据边界、安全原则 |
-| [数据库设计](docs/DATABASE-DESIGN.md) | 表结构、约束、RLS 设计参考 |
-| [决策基线](docs/DECISION-BASELINE-V1.1.md) | 24 条 ADR 决策总账 |
-| [实施清单](docs/IMPLEMENTATION-BACKLOG.md) | 任务状态与依赖 |
-| [变更记录](docs/CHANGELOG.md) | 版本与工程变更 |
-| [POC 执行记录](docs/poc/POC-EXECUTION-2026-12-07.md) | Supabase POC 实测（已弃用该路线） |
+| [产品需求](docs/产品需求基线.md) | 定位、范围、权限、验收 |
+| [技术架构](docs/技术架构说明.md) | 分层、数据边界、安全原则 |
+| [数据库设计](docs/数据库设计说明.md) | 表结构、约束、RLS 设计参考 |
+| [决策基线](docs/正式决策基线-V1.1.md) | 24 条 ADR 决策总账 |
+| [实施清单](docs/后续开发任务清单.md) | 任务状态与依赖 |
+| [变更记录](docs/变更记录.md) | 版本与工程变更 |
+| [POC 执行记录](docs/poc/概念验证执行记录-2026-12-07.md) | Supabase POC 实测（已弃用该路线） |
 
 ## 提交规范
 

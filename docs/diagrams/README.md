@@ -21,7 +21,7 @@
 
 ## 图中体现的核心设计约束
 
-以下规则来自 [DECISION-BASELINE-V1.1.md](../DECISION-BASELINE-V1.1.md)，是图中所有边界的依据：
+以下规则来自 [正式决策基线-V1.1.md](../正式决策基线-V1.1.md)，是图中所有边界的依据：
 
 1. **文章默认仅 active members 可见**，公开发布关闭；草稿仅作者可见。
 2. **Auth 身份 ≠ 社区成员**。Auth 记录只证明邮箱控制权；成员资格必须经邀请领取事务产生。
@@ -55,8 +55,8 @@ node <archify-skill>/bin/archify.mjs finalize <type> \
 
 图中组件标注了源码证据（`sources`），指向仓库中的具体位置：
 
-- `docs/DECISION-BASELINE-V1.1.md`：决策依据
+- `docs/正式决策基线-V1.1.md`：决策依据
 - `docs/sql/identity-content-schema-reference.sql`：15 张表、23 条 RLS 策略（设计参考，非 migration）
 - `src/App.tsx`：当前前端路由现状（不可信边界的一端）
 
-**当前代码与目标架构存在显著差距**：业务数据仍在浏览器 localStorage，无正式 migration，无 RLS 实测。差距清单见 [IMPLEMENTATION-BACKLOG.md](../IMPLEMENTATION-BACKLOG.md)。
+**当前代码与目标架构存在显著差距**：业务数据仍在浏览器 localStorage，无正式 migration，无 RLS 实测。差距清单见 [后续开发任务清单.md](../后续开发任务清单.md)。

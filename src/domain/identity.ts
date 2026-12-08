@@ -1,7 +1,7 @@
 /**
  * 身份领域模型（CORE-01）
  *
- * 依据：docs/DATABASE-DESIGN.md §4（V1.1 目标模型）与 docs/DECISION-BASELINE-V1.1.md。
+ * 依据：docs/数据库设计说明.md §4（V1.1 目标模型）与 docs/正式决策基线-V1.1.md。
  * 这是唯一领域定义；DTO 与数据库 Row 分离（Row 映射见 src/domain/localRowMappers.js）。
  *
  * 边界：

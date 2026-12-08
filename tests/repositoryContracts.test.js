@@ -7,7 +7,7 @@ import { RepositoryError, ErrorCode } from '../src/domain/contracts.ts';
 /**
  * CORE-02 contract tests
  *
- * 原则（docs/IMPLEMENTATION-BACKLOG.md §0）：
+ * 原则（docs/后续开发任务清单.md §0）：
  * - 只验证接口/功能行为：请求、响应、错误类型、可预测状态转换；
  * - 不宣称安全属性：并发原子性、RLS、跨用户隔离、服务端封锁均不在验证范围；
  * - 权限相关行为同时覆盖允许与拒绝用例。

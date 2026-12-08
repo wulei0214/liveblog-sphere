@@ -1,7 +1,7 @@
 /**
  * 领域状态机纯函数（INV-01 / MEMBER-01 / PERM-01）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md §2 三项任务的验收边界——
+ * 依据：docs/后续开发任务清单.md §2 三项任务的验收边界——
  * - INV-01：邀请状态 pending/claimed/revoked/expired 的可预测状态转换；
  *   不做客户端安全凭证，不模拟并发消费安全；
  * - MEMBER-01：成员 active/suspended/removed 与 join_method 的应用展示状态；

@@ -1,7 +1,7 @@
 /**
  * 内容领域模型（CORE-01）
  *
- * 依据：docs/DATABASE-DESIGN.md §4.6-4.10（V1.1 目标模型）。
+ * 依据：docs/数据库设计说明.md §4.6-4.10（V1.1 目标模型）。
  * 与旧模型（src/models/Post.ts）的关键差异：
  * - 作者由 authorId 单列表达，不嵌套作者对象；
  * - 正文唯一事实源是 contentMarkdown；

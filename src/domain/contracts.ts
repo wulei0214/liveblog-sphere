@@ -1,10 +1,10 @@
 /**
  * Repository 显式契约（CORE-02）
  *
- * 依据：docs/IMPLEMENTATION-BACKLOG.md CORE-02、docs/REFACTOR-ROADMAP.md §5 第 5 步。
+ * 依据：docs/后续开发任务清单.md CORE-02、docs/重构实施路线图.md §5 第 5 步。
  * 契约只描述请求/响应/错误的行为合同；本地 adapter 实现同一契约。
  *
- * 安全边界（强制，见 docs/IMPLEMENTATION-BACKLOG.md §0）：
+ * 安全边界（强制，见 docs/后续开发任务清单.md §0）：
  * - 本地 adapter 只能验证领域状态、Repository 接口和功能契约；
  * - 不模拟、不宣称：安全邀请消费、并发原子性、RLS、跨用户隔离、
  *   成员暂停后的服务端访问封锁；

@@ -2,7 +2,7 @@
 #
 # 本仓库当前**不绑定任何云端项目**。
 # 历史 ref `ppdgfbixivvdpxjhfuva` 已暂停（超过 1 年，Dashboard 无法恢复），
-# 且被 docs/DECISION-BASELINE-V1.1.md 明确列为「不采用」，故不再写入此处。
+# 且被 docs/正式决策基线-V1.1.md 明确列为「不采用」，故不再写入此处。
 #
 # 绑定 POC 项目时执行：
 #   supabase link --project-ref <poc-ref>
