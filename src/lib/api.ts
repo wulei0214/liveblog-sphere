@@ -55,6 +55,7 @@ export interface ApiPostDetail extends ApiPostSummary {
   content_markdown: string;
   cover_image_path: string | null;
   tag_names: string[];
+  tag_ids: string[];
 }
 
 export interface ApiComment {
@@ -364,6 +365,11 @@ export const invitationsApi = {
 /* ------------------------------------------------------------------ */
 
 export const membersApi = {
+  /** 单个成员公开资料（active 成员可读） */
+  get(userId: string) {
+    return get<{ member: ApiMember }>(`/members/${userId}`);
+  },
+
   list() {
     return get<{ items: ApiMember[] }>('/members');
   },

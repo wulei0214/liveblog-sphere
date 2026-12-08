@@ -34,13 +34,12 @@ const Profile = () => {
       setLoading(true);
       setDenied(false);
       try {
-        const [memberList, postList] = await Promise.all([
-          api.members.list(),
+        const [memberRes, postList] = await Promise.all([
+          api.members.get(id),
           api.posts.list({ limit: 100 }),
         ]);
         if (cancelled) return;
-        const found = memberList.items.find((m) => m.id === id) ?? null;
-        setMember(found);
+        setMember(memberRes.member);
         setPosts(postList.items.filter((p) => p.author_id === id));
       } catch {
         if (!cancelled) setDenied(true);

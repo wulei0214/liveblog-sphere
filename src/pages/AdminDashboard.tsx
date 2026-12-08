@@ -38,7 +38,7 @@ const statusBadge: Record<string, { label: string; className: string }> = {
 };
 
 const AdminDashboard = () => {
-  const { permissions, isAuthenticated, isLoading } = useAuth();
+  const { user, permissions, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -306,7 +306,7 @@ const AdminDashboard = () => {
           <div className="space-y-3">
             {members.map((member) => {
               const badge = statusBadge[member.status ?? 'active'] ?? statusBadge.active;
-              const isSelf = false;
+              const isSelf = member.id === user?.id;
               return (
                 <div
                   key={member.id}

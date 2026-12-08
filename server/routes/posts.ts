@@ -59,13 +59,15 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
 
     if (viewer.isActiveMember && viewer.profileId) {
       params.push(viewer.profileId);
+      // 成员看：他人已发布 + 自己未删除的全部（含草稿/归档）
+      // 注意：自己的软删除文章不进首页列表（属于回收站，应走恢复流程）
       where = `(p.deleted_at IS NULL AND p.status = 'published')
-               OR p.author_id = $${params.length}`;
+               OR (p.author_id = $${params.length} AND p.deleted_at IS NULL)`;
     } else if (viewer.profileId) {
       // 非 active 成员：只能看 public（当前 public 关闭 → 实际为空）
       params.push(viewer.profileId);
       where = `(p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public')
-               OR p.author_id = $${params.length}`;
+               OR (p.author_id = $${params.length} AND p.deleted_at IS NULL)`;
     } else {
       where = `p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public'`;
     }
@@ -128,7 +130,10 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
               c.name AS category_name,
               COALESCE((SELECT array_agg(t.name ORDER BY t.name)
                           FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
-                         WHERE pt.post_id = p.id), '{}') AS tag_names
+                         WHERE pt.post_id = p.id), '{}') AS tag_names,
+              COALESCE((SELECT array_agg(t.id::text ORDER BY t.name)
+                          FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+                         WHERE pt.post_id = p.id), '{}') AS tag_ids
          FROM posts p
          JOIN profiles pr ON pr.id = p.author_id
          LEFT JOIN categories c ON c.id = p.category_id
@@ -177,8 +182,8 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send(post);
   });
 
-  /** 更新（仅作者本人） */
-  app.patch('/:id', { preHandler: requireMember }, async (request) => {
+  /** 更新（作者本人 + 必须持有 publish_posts） */
+  app.patch('/:id', { preHandler: requirePermission('publish_posts') }, async (request) => {
     const { id } = request.params as { id: string };
     const parsed = updateSchema.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, 'validation', '参数不合法');

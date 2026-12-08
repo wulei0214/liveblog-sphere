@@ -70,6 +70,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         setExcerpt(post.excerpt ?? '');
         setCategoryId(post.category_id ?? '');
         setCoverPath(post.cover_image_path ?? '');
+        setTagIds(post.tag_ids ?? []);
       } catch {
         toast({ title: '文章加载失败', variant: 'destructive' });
         navigate('/');
@@ -102,6 +103,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
       if (!canSave || saving) return null;
       setSaving(true);
       setSaveState('saving');
+      let savedId = postId;
       try {
         if (postId) {
           await api.posts.update(postId, {
@@ -122,6 +124,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             coverImagePath: payload.coverImagePath,
           });
           setPostId(created.id);
+          savedId = created.id;
           // 用 replace 写入地址，避免刷新丢失编辑对象
           navigate(`/edit/${created.id}`, { replace: true });
         }
@@ -129,7 +132,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         setSaveState('saved');
         setLastSavedAt(new Date());
         if (!options.silent) toast({ title: '已保存草稿' });
-        return true;
+        return savedId;
       } catch (err) {
         setSaveState('error');
         if (!options.silent) {
@@ -170,13 +173,12 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   }, []);
 
   const handlePublish = async () => {
-    const ok = await save({ silent: true });
-    if (!ok) return;
-    const target = postId;
+    const savedPostId = await save({ silent: true });
+    if (!savedPostId) return;
     try {
-      if (target) await api.posts.publish(target);
+      await api.posts.publish(savedPostId);
       toast({ title: '已发布', description: '成员现在可以看到这篇文章。' });
-      navigate(target ? `/post/${target}` : '/');
+      navigate(`/post/${savedPostId}`);
     } catch (err) {
       toast({
         title: '发布失败',
