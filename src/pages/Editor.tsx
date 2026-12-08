@@ -222,7 +222,10 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
           : '未保存';
 
   return (
-    <div className="mx-auto w-full max-w-[52rem] px-6 pb-24 pt-28 sm:px-8">
+    <div className="relative">
+      {/* 与首页统一的文艺背景层 */}
+      <div className="aurora-bg" aria-hidden />
+      <div className="relative mx-auto w-full max-w-[52rem] px-6 pb-24 pt-28 sm:px-8">
       {/* 顶栏 */}
       <div className="mb-10 flex items-center justify-between gap-4">
         <button
@@ -245,7 +248,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
           <button
             type="button"
             onClick={() => setPreview((v) => !v)}
-            className="flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm transition hover:bg-secondary"
+            className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-4 py-2 text-sm backdrop-blur transition hover:bg-secondary"
           >
             {preview ? <Pencil size={15} /> : <Eye size={15} />}
             {preview ? '继续写' : '预览'}
@@ -254,7 +257,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             type="button"
             onClick={() => void save()}
             disabled={!canSave || saving}
-            className="rounded-full border border-border px-4 py-2 text-sm transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full border border-border bg-background/60 px-4 py-2 text-sm backdrop-blur transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
             存草稿
           </button>
@@ -270,6 +273,11 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         </div>
       </div>
 
+      {/* 眉头行：与首页 eyebrow 节奏一致 */}
+      <p className="section-eyebrow">
+        <span className="text-foreground/80">{mode === 'edit' ? '编辑' : '新文章'}</span>
+      </p>
+
       {/* 标题 */}
       <input
         value={title}
@@ -278,7 +286,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
           markDirty();
         }}
         placeholder="标题"
-        className="w-full border-0 bg-transparent text-[2.25rem] font-semibold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/40"
+        className="text-display mt-2 w-full border-0 bg-transparent outline-none placeholder:text-muted-foreground/40"
         maxLength={TITLE_MAX}
       />
 
@@ -323,7 +331,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
       </div>
 
       {preview ? (
-        <div className="prose mt-8 min-h-[30rem] rounded-[1.125rem] border border-border bg-card p-8">
+        <div className="prose card-apple mt-8 min-h-[30rem] p-8">
           {body.trim() ? <ReactMarkdown>{body}</ReactMarkdown> : (
             <p className="text-sm text-muted-foreground">正文还是空的</p>
           )}
@@ -411,6 +419,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
             </>
           )}
         </div>
+      </div>
       </div>
     </div>
   );
