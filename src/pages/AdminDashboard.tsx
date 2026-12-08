@@ -16,16 +16,18 @@ import {
   Check,
   Copy,
   Loader2,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { api, type ApiInvitation, type ApiMember } from '@/lib/api';
+import ModerationPage from './AdminModeration';
+import { api, ApiError, type ApiInvitation, type ApiMember } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import Navbar from '@/components/Navbar';
 
-type Tab = 'invitations' | 'members';
+type Tab = 'invitations' | 'members' | 'moderation';
 
 const statusBadge: Record<string, { label: string; className: string }> = {
   active: { label: '在册', className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400' },
@@ -38,7 +40,7 @@ const statusBadge: Record<string, { label: string; className: string }> = {
 };
 
 const AdminDashboard = () => {
-  const { user, permissions, isAuthenticated, isLoading } = useAuth();
+  const { user, permissions, isAuthenticated, isLoading, hasPermission } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -122,7 +124,23 @@ const AdminDashboard = () => {
     }
   };
 
-  const setMemberStatus = async (id: string, status: 'active' | 'suspended' | 'removed') => {
+  
+  /** 生成一次性密码重置码（R-05）：弹窗展示，只显示一次 */
+  const createResetCode = async (memberId: string, name: string) => {
+    if (!window.confirm(`为「${name}」生成密码重置码？重置码只显示这一次。`)) return;
+    setBusy(memberId);
+    try {
+      const res = await api.passwordResets.createCode(memberId);
+      window.prompt(
+        `重置码已生成（24 小时内有效）。请立即复制发给「${name}」：`,
+        res.code
+      );
+    } catch (err) {
+      toast({ title: err instanceof ApiError ? err.message : '生成失败', variant: 'destructive' });
+    } finally {
+      setBusy(null);
+    }
+  };const setMemberStatus = async (id: string, status: 'active' | 'suspended' | 'removed') => {
     setBusy(id);
     try {
       await api.members.setStatus(id, status);
@@ -200,6 +218,9 @@ const AdminDashboard = () => {
             [
               { key: 'invitations', label: '邀请', icon: <UserPlus size={15} /> },
               { key: 'members', label: '成员', icon: <Users size={15} /> },
+              ...(hasPermission('moderateContent')
+                ? [{ key: 'moderation' as const, label: '治理', icon: <ShieldAlert size={15} /> }]
+                : []),
             ] as const
           ).map((item) => (
             <button
@@ -228,6 +249,8 @@ const AdminDashboard = () => {
           <div className="py-16 text-center">
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
           </div>
+        ) : tab === 'moderation' ? (
+          <ModerationPage />
         ) : tab === 'invitations' ? (
           <>
             <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -385,6 +408,15 @@ const AdminDashboard = () => {
                         <option value="suspended">暂停</option>
                         <option value="removed">移除</option>
                       </select>
+                      <button
+                        type="button"
+                        disabled={busy === member.id || isSelf}
+                        onClick={() => createResetCode(member.id, member.display_name || member.username)}
+                        className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-40"
+                        title="生成一次性密码重置码（24 小时有效）"
+                      >
+                        重置码
+                      </button>
                     </div>
                   </div>
                 </div>

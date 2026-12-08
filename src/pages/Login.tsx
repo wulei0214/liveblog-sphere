@@ -105,7 +105,13 @@ const Login = () => {
           </button>
         </form>
 
-        <p className="mt-8 text-center text-sm text-muted-foreground">
+        <p className="mt-4 text-center">
+          <Link to="/reset-password" className="text-sm text-muted-foreground transition hover:text-primary">
+            忘记密码？
+          </Link>
+        </p>
+
+        <p className="mt-4 text-center text-sm text-muted-foreground">
           还没有账号？
           <Link to="/register" className="ml-1 text-primary hover:underline">
             使用邀请码加入

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, KeyRound, Loader2 } from 'lucide-react';
 import ImageUploadButton from '@/components/ImageUploadButton';
+import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -14,6 +15,7 @@ const ProfileSettings = () => {
   const { user, refresh, isLoading } = useAuth();
   const { toast } = useToast();
 
+  const navigate = useNavigate();
   const [displayName, setDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [bio, setBio] = useState('');
@@ -255,10 +257,33 @@ const ProfileSettings = () => {
         <hr className="my-12 border-border" />
 
         <section>
+          <h2 className="text-lg font-semibold">导出数据</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            把你的全部文章（不含回收站）导出为一个 zip 压缩包，每篇一个 Markdown 文件。
+          </p>
+          <button
+            type="button"
+            onClick={() => api.myPosts.exportAll()}
+            className="mt-5 rounded-full border border-border px-6 py-3 text-[15px] transition hover:bg-secondary"
+          >
+            导出全部文章
+          </button>
+        </section>
+
+        <hr className="my-12 border-border" />
+
+        <section>
           <h2 className="text-lg font-semibold">注销账号</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            注销需要联系管理员处理。注销后你的文章、评论与资料将被删除，此操作不可撤销。
+            注销有 7 天冷静期，到期后账号将被删除或匿名化（可选择）。期间可随时用密码撤销。
           </p>
+          <button
+            type="button"
+            onClick={() => navigate('/delete-account')}
+            className="mt-5 rounded-full border border-destructive/40 px-6 py-3 text-[15px] text-destructive transition hover:bg-destructive/5"
+          >
+            申请注销账号
+          </button>
         </section>
       </main>
     </>

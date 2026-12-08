@@ -56,6 +56,9 @@ export interface ApiPostDetail extends ApiPostSummary {
   cover_image_path: string | null;
   tag_names: string[];
   tag_ids: string[];
+  /** 治理字段：作者与管理员可见（后端对非作者返回 404，故通常为 null） */
+  hidden_at: string | null;
+  hidden_reason: string | null;
 }
 
 export interface ApiComment {
@@ -64,6 +67,7 @@ export interface ApiComment {
   parent_id: string | null;
   content: string;
   created_at: string;
+  edited_at: string | null;
   author_id: string;
   author_username: string;
   author_display_name: string | null;
@@ -335,6 +339,11 @@ export const commentsApi = {
     return post<{ id: string; createdAt: string }>(`/posts/${postId}/comments`, input);
   },
 
+  /** 编辑评论（仅作者，发表后 15 分钟内） */
+  update(commentId: string, content: string) {
+    return patch<{ ok: true; editedAt: string | null }>(`/comments/${commentId}`, { content });
+  },
+
   remove(commentId: string) {
     return del<{ ok: true }>(`/comments/${commentId}`);
   },
@@ -462,6 +471,16 @@ export const myPostsApi = {
     const qs = new URLSearchParams({ bucket, limit: String(limit) });
     return get<{ items: ApiMyPost[]; counts: ApiMyPostCounts }>(`/my-posts/mine?${qs}`);
   },
+
+  /** 导出单篇（浏览器直接下载 Markdown） */
+  exportOne(postId: string): void {
+    window.open(`${BASE}/my-posts/export/${postId}`, '_blank');
+  },
+
+  /** 导出全部（浏览器直接下载 zip） */
+  exportAll(): void {
+    window.open(`${BASE}/my-posts/export`, '_blank');
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -529,7 +548,13 @@ export const reportsApi = {
     return post<{ ok: true; message: string }>('/reports', input);
   },
   adminList() {
-    return get<{ items: Array<Record<string, unknown>> }>('/reports/admin');
+    return get<{ items: AdminReportGroup[] }>('/reports/admin');
+  },
+  dismiss(id: string, note: string) {
+    return post<{ ok: true }>(`/reports/${id}/dismiss`, { note });
+  },
+  hidden(limit = 100) {
+    return get<{ items: HiddenItem[] }>(`/reports/hidden?limit=${limit}`);
   },
   hide(input: { targetType: 'post' | 'comment'; targetId: string; reason: string }) {
     return post<{ ok: true; message: string }>('/reports/hide', input);
@@ -540,6 +565,73 @@ export const reportsApi = {
   history(targetType: 'post' | 'comment', targetId: string) {
     type HistoryItem = { action: string; reason: string; created_at: string };
     return get<{ items: HistoryItem[] }>(`/reports/history/${targetType}/${targetId}`);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 申诉（S-03）                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface ApiAppeal {
+  id: string;
+  post_id: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  resolution_note: string | null;
+  created_at: string;
+  post_title: string | null;
+  appellant_username: string | null;
+}
+
+export const appealsApi = {
+  forPost(postId: string) {
+    return get<{ appeal: ApiAppeal | null }>(`/appeals/post/${postId}`);
+  },
+  create(postId: string, reason: string) {
+    return post<{ id: string; createdAt: string }>(`/appeals/post/${postId}`, { reason });
+  },
+  adminList() {
+    return get<{ items: ApiAppeal[] }>('/appeals/admin');
+  },
+  resolve(id: string, input: { approved: boolean; note?: string }) {
+    return post<{ ok: true; message: string }>(`/appeals/${id}/resolve`, input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 账号注销（R-07）                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface DeletionState {
+  requestedAt: string;
+  scheduledAt: string;
+  mode: 'delete_content' | 'keep_anonymized';
+}
+
+export const accountDeletionApi = {
+  status() {
+    return get<{ deletion: DeletionState | null }>('/me/deletion');
+  },
+  request(input: { password: string; username: string; mode: 'delete_content' | 'keep_anonymized' }) {
+    return post<{ requestedAt: string; scheduledAt: string }>('/me/deletion', input);
+  },
+  cancel(input: { password: string }) {
+    return post<{ ok: true }>('/me/deletion/cancel', input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 忘记密码（R-05）                                                      */
+/* ------------------------------------------------------------------ */
+
+export const passwordResetsApi = {
+  /** 管理员按成员 ID 生成重置码（明文只返回一次） */
+  createCode(userId: string) {
+    return post<{ ok: true; code: string; expiresInHours: number }>('/password-resets/reset-code', { userId });
+  },
+  /** 用户凭重置码重置（无需登录） */
+  reset(input: { email: string; code: string; newPassword: string }) {
+    return post<{ ok: true; message: string }>('/password-resets/reset', input);
   },
 };
 
@@ -626,6 +718,9 @@ export const api = {
   myPosts: myPostsApi,
   taxonomyAdmin: taxonomyAdminApi,
   reports: reportsApi,
+  appeals: appealsApi,
+  accountDeletion: accountDeletionApi,
+  passwordResets: passwordResetsApi,
   notifications: notificationsApi,
 };
 

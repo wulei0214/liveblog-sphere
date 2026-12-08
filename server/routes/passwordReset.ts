@@ -18,20 +18,36 @@ import { destroyAllSessions } from '../auth/session.ts';
 const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 export default async function passwordResetRoutes(app: FastifyInstance): Promise<void> {
-  /** 管理员生成重置码（明文只返回一次） */
+  /** 管理员生成重置码（按成员 ID 或邮箱；明文只返回一次） */
   app.post('/reset-code', { preHandler: requirePermission('manage_members') }, async (request) => {
     const schema = z.object({
-      email: z.string().trim().email().max(254),
+      userId: z.string().uuid().optional(),
+      email: z.string().trim().email().max(254).optional(),
     });
     const parsed = schema.safeParse(request.body);
-    if (!parsed.success) throw new HttpError(400, 'validation', '邮箱格式不正确');
-    const email = parsed.data.email.toLowerCase();
+    if (!parsed.success || (!parsed.data.userId && !parsed.data.email)) {
+      throw new HttpError(400, 'validation', '须提供成员 ID 或邮箱');
+    }
 
-    const account = await queryOne<{ id: string; is_disabled: boolean }>(
-      `SELECT id, is_disabled FROM accounts WHERE lower(email) = $1`,
-      [email]
-    );
-    if (!account) throw new HttpError(404, 'not_found', '该邮箱未注册');
+    let account: { id: string; is_disabled: boolean } | null = null;
+    if (parsed.data.userId) {
+      // 按成员 ID：profiles → accounts
+      account = await queryOne<{ id: string; is_disabled: boolean }>(
+        `SELECT a.id, a.is_disabled
+           FROM profiles p
+           JOIN accounts a ON a.id = p.account_id
+          WHERE p.id = $1`,
+        [parsed.data.userId]
+      );
+      if (!account) throw new HttpError(404, 'not_found', '成员不存在');
+    } else {
+      const email = parsed.data.email!.toLowerCase();
+      account = await queryOne<{ id: string; is_disabled: boolean }>(
+        `SELECT id, is_disabled FROM accounts WHERE lower(email) = $1`,
+        [email]
+      );
+      if (!account) throw new HttpError(404, 'not_found', '该邮箱未注册');
+    }
     if (account.is_disabled) throw new HttpError(409, 'conflict', '账号已被禁用');
 
     const creatorId = request.actor!.profileId!;

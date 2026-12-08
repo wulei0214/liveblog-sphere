@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { Loader2, MessageSquare, Trash2 } from 'lucide-react';
+import { Loader2, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { api, type ApiComment } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -48,6 +48,9 @@ const CommentSection: React.FC<CommentSectionProps> = ({
   const [content, setContent] = useState('');
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const tree = buildTree(comments);
 
@@ -75,6 +78,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
           parent_id: replyTo,
           content: trimmed,
           created_at: created.createdAt,
+          edited_at: null,
           author_id: currentUserId ?? '',
           author_username: '你',
           author_display_name: null,
@@ -109,7 +113,44 @@ const CommentSection: React.FC<CommentSectionProps> = ({
     }
   };
 
-  const renderItem = (node: CommentNode, depth: number) => (
+  /** 是否在 15 分钟编辑窗口内 */
+  const withinEditWindow = (createdAt: string): boolean =>
+    Date.now() - new Date(createdAt).getTime() <= 15 * 60_000;
+
+  const startEdit = (node: ApiComment) => {
+    setEditingId(node.id);
+    setEditText(node.content);
+  };
+
+  const saveEdit = async (id: string) => {
+    const trimmed = editText.trim();
+    if (trimmed.length < 10) {
+      toast({ title: '评论至少 10 个字', variant: 'destructive' });
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await api.comments.update(id, trimmed);
+      setComments((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, content: trimmed, edited_at: new Date().toISOString() } : c))
+      );
+      setEditingId(null);
+      toast({ title: '评论已更新' });
+    } catch (err) {
+      toast({
+        title: '更新失败',
+        description: err instanceof Error ? err.message : '请稍后重试',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const renderItem = (node: CommentNode, depth: number) => {
+  const isMine = currentUserId === node.author_id;
+  const canEdit = isMine && !node.edited_at && withinEditWindow(node.created_at);
+  return (
     <div key={node.id} className={depth > 0 ? 'ml-6 border-l border-border pl-5' : ''}>
       <div className="flex items-baseline gap-2.5">
         <span className="text-sm font-medium">
@@ -118,20 +159,65 @@ const CommentSection: React.FC<CommentSectionProps> = ({
         <time className="text-xs text-muted-foreground">
           {formatDistanceToNow(new Date(node.created_at), { addSuffix: true, locale: zhCN })}
         </time>
-        {currentUserId === node.author_id && (
-          <button
-            type="button"
-            onClick={() => remove(node.id)}
-            className="ml-auto rounded p-1 text-muted-foreground transition hover:bg-secondary hover:text-destructive"
-            aria-label="删除评论"
-          >
-            <Trash2 size={13} />
-          </button>
+        {node.edited_at && (
+          <span className="text-xs text-muted-foreground">已编辑</span>
+        )}
+        {isMine && (
+          <span className="ml-auto flex items-center gap-1">
+            {canEdit && editingId !== node.id && (
+              <button
+                type="button"
+                onClick={() => startEdit(node)}
+                className="rounded p-1 text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                aria-label="编辑评论"
+              >
+                <Pencil size={13} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => remove(node.id)}
+              className="rounded p-1 text-muted-foreground transition hover:bg-secondary hover:text-destructive"
+              aria-label="删除评论"
+            >
+              <Trash2 size={13} />
+            </button>
+          </span>
         )}
       </div>
-      <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-foreground/85">
-        {node.content}
-      </p>
+      {editingId === node.id ? (
+        <div className="mt-2">
+          <textarea
+            value={editText}
+            onChange={(e) => setEditText(e.target.value.slice(0, 4000))}
+            rows={3}
+            maxLength={4000}
+            className="w-full resize-y rounded-xl border border-input bg-card p-3 text-[15px] leading-relaxed outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+          />
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingId(null)}
+              className="rounded-full border border-border px-4 py-1.5 text-xs transition hover:bg-secondary"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveEdit(node.id)}
+              disabled={savingEdit || editText.trim().length < 10}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+            >
+              {savingEdit && <Loader2 size={12} className="animate-spin" />}
+              保存
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-foreground/85">
+          {node.content}
+        </p>
+      )}
       {depth === 0 && canComment && (
         <button
           type="button"
@@ -150,6 +236,7 @@ const CommentSection: React.FC<CommentSectionProps> = ({
       )}
     </div>
   );
+  };
 
   return (
     <section aria-label="评论">

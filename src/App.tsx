@@ -18,6 +18,8 @@ import Create from './pages/Create';
 import Edit from './pages/Edit';
 import Profile from './pages/Profile';
 import ProfileSettings from './pages/ProfileSettings';
+import ResetPassword from './pages/ResetPassword';
+import DeleteAccount from './pages/DeleteAccount';
 import AdminDashboard from './pages/AdminDashboard';
 import MyPosts from './pages/MyPosts';
 import Favorites from './pages/Favorites';
@@ -84,12 +86,22 @@ function AppRoutes() {
       {/* 认证 */}
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       <Route
         path="/profile-settings"
         element={
           <RequireAuth>
             <ProfileSettings />
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/delete-account"
+        element={
+          <RequireAuth>
+            <DeleteAccount />
           </RequireAuth>
         }
       />

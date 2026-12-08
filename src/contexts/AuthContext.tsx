@@ -24,6 +24,8 @@ export interface AuthContextValue {
   /** 已登录且是 active 成员 */
   isActiveMember: boolean;
   isAdminUser: boolean;
+  /** 是否持有某项权限（publish_posts / manage_members / moderate_content） */
+  hasPermission: (code: keyof ApiPermissions) => boolean;
   isLoading: boolean;
   /** 登录失败的最近一次错误（供表单展示） */
   error: string | null;
@@ -127,6 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: Boolean(me),
       isActiveMember: me?.membershipStatus === 'active',
       isAdminUser: permissions.manageMembers,
+      hasPermission: (code) => Boolean(permissions[code]),
       isLoading,
       error,
       login,

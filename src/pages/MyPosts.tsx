@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, Loader2, PenLine, RotateCcw } from 'lucide-react';
+import { Archive, Download, Loader2, PenLine, RotateCcw } from 'lucide-react';
 import {
   api,
   ApiError,
@@ -153,6 +153,17 @@ const MyPosts = () => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {bucket !== 'deleted' && (
+                    <button
+                      type="button"
+                      onClick={() => api.myPosts.exportOne(post.id)}
+                      className="rounded-full p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                      aria-label="导出 Markdown"
+                      title="导出 Markdown"
+                    >
+                      <Download size={15} />
+                    </button>
+                  )}
                   {bucket === 'published' && (
                     <>
                       <Link

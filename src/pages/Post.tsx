@@ -9,9 +9,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
-import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, EyeOff, Flag, Loader2, Trash2 } from 'lucide-react';
 import ReportDialog from '@/components/ReportDialog';
-import { api, ApiError, type ApiPostDetail, type ApiComment } from '@/lib/api';
+import ReasonDialog from '@/components/ReasonDialog';
+import { api, ApiError, type ApiAppeal, type ApiPostDetail, type ApiComment } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import Navbar from '@/components/Navbar';
@@ -29,6 +30,8 @@ const Post = () => {
   const [error, setError] = useState<string | null>(null);
   const [favorited, setFavorited] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [appealOpen, setAppealOpen] = useState(false);
+  const [appeal, setAppeal] = useState<ApiAppeal | null>(null);
 
   const isAuthor = Boolean(user && post && user.id === post.author_id);
   const canCollect = Boolean(user && user.membershipStatus === 'active');
@@ -54,6 +57,16 @@ const Post = () => {
       cancelled = true;
     };
   }, [user, id]);
+
+  // 作者端：文章被隐藏时加载申诉状态（R-02）
+  useEffect(() => {
+    if (isAuthor && post?.hidden_at) {
+      api.appeals
+        .forPost(post.id)
+        .then((r) => setAppeal(r.appeal))
+        .catch(() => {});
+    }
+  }, [isAuthor, post?.hidden_at, post?.id]);
 
   const handleToggleFavorite = async () => {
     if (!post) return;
@@ -186,6 +199,38 @@ const Post = () => {
           )}
           <h1 className="text-display">{post.title}</h1>
 
+          {/* 作者端：被隐藏提示与申诉入口（R-02） */}
+          {isAuthor && post.hidden_at && (
+            <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-950/40">
+              <p className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
+                <EyeOff size={15} />
+                这篇文章已被管理员隐藏
+              </p>
+              {post.hidden_reason && (
+                <p className="mt-2 text-sm text-amber-700/80 dark:text-amber-400/80">
+                  原因：{post.hidden_reason}
+                </p>
+              )}
+              <div className="mt-4">
+                {appeal ? (
+                  <p className="text-sm text-muted-foreground">
+                    {appeal.status === 'pending'
+                      ? '申诉处理中，管理员答复后会通知你。'
+                      : `申诉已${appeal.status === 'approved' ? '通过' : '驳回'}${appeal.resolution_note ? `：${appeal.resolution_note}` : ''}`}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAppealOpen(true)}
+                    className="rounded-full border border-amber-400 px-4 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                  >
+                    提出申诉
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">
               {post.author_display_name || post.author_username}
@@ -293,6 +338,30 @@ const Post = () => {
           currentUserId={user?.id ?? null}
         />
       </article>
+
+      <ReasonDialog
+        open={appealOpen}
+        onOpenChange={(o) => !o && setAppealOpen(false)}
+        title="提出申诉"
+        description="说明你认为处理不当的理由（4–1000 字），管理员答复后会通知你。"
+        minLength={4}
+        maxLength={1000}
+        submitLabel="提交申诉"
+        onSubmit={async (reason) => {
+          try {
+            await api.appeals.create(post.id, reason);
+            toast({ title: '申诉已提交', description: '管理员答复后会通知你。' });
+            const r = await api.appeals.forPost(post.id);
+            setAppeal(r.appeal);
+          } catch (err) {
+            toast({
+              title: err instanceof ApiError ? err.message : '提交失败',
+              variant: 'destructive',
+            });
+            throw err;
+          }
+        }}
+      />
 
       <ReportDialog
         open={reportOpen}
