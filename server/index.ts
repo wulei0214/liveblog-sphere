@@ -14,6 +14,8 @@ import { resolve } from 'node:path';
 import { env } from './env.ts';
 import { ping, closePool } from './db.ts';
 import { HttpError } from './middleware/auth.ts';
+import { registerRateLimit } from './middleware/rateLimit.ts';
+import { registerAuthGuard } from './middleware/authGuard.ts';
 
 import authRoutes from './routes/auth.ts';
 import invitationRoutes from './routes/invitations.ts';
@@ -36,6 +38,14 @@ await app.register(cookie, { secret: env.sessionSecret });
 await app.register(multipart, {
   limits: { fileSize: env.maxUploadBytes, files: 1 },
 });
+
+// M0-04：授权默认拒绝（先执行：未认证请求直接 401，不消耗限流额度）
+registerAuthGuard(app);
+
+// M0-01：限流（在守卫之后，保证计数的是已认证/公开路径的真实请求）
+// 权衡：未认证请求不进入限流桶，避免攻击者用他人 IP 消耗配额；
+//      代价是匿名 401 请求不受频率限制，但其成本仅为一次会话查询。
+registerRateLimit(app);
 
 // 统一错误响应：不把内部堆栈暴露给客户端
 app.setErrorHandler((error, request, reply) => {
@@ -81,6 +91,20 @@ if (existsSync(webRoot)) {
     return reply.sendFile('index.html');
   });
 }
+
+// M0-05：会话清理（启动时一次 + 每日一次）
+const purgSessions = async () => {
+  try {
+    const { purgeExpiredSessions } = await import('./auth/session.ts');
+    const purged = await purgeExpiredSessions();
+    if (purged > 0) app.log.info(`purged ${purged} expired sessions`);
+  } catch (error) {
+    app.log.error({ err: error }, '会话清理失败');
+  }
+};
+void purgSessions();
+const purgTimer = setInterval(() => void purgSessions(), 24 * 60 * 60_000);
+purgTimer.unref();
 
 const shutdown = async (signal: string) => {
   app.log.info(`收到 ${signal}，正在关闭...`);

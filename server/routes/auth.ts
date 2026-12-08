@@ -17,6 +17,7 @@ import {
   sessionCookieOptions,
 } from '../auth/session.ts';
 import { HttpError, loadPermissions, requireAuth } from '../middleware/auth.ts';
+import { internalImagePathSchema } from '../validation/imagePath.ts';
 
 const registerSchema = z.object({
   code: z.string().trim().min(8).max(200),
@@ -235,7 +236,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
 
       const schema = z.object({
         displayName: z.string().trim().min(1).max(40).optional(),
-        avatarUrl: z.string().trim().max(500).nullable().optional(),
+        avatarUrl: internalImagePathSchema,
         bio: z.string().trim().max(500).nullable().optional(),
       });
       const parsed = schema.safeParse(request.body);

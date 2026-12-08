@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { query, queryOne, withTransaction } from '../db.ts';
 import { HttpError, requireMember, requirePermission, optionalAuth } from '../middleware/auth.ts';
+import { internalImagePathSchema } from '../validation/imagePath.ts';
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -18,7 +19,7 @@ const createSchema = z.object({
   excerpt: z.string().trim().max(500).optional(),
   categoryId: z.string().uuid().nullable().optional(),
   tagIds: z.array(z.string().uuid()).max(10).optional(),
-  coverImagePath: z.string().trim().max(500).nullable().optional(),
+  coverImagePath: internalImagePathSchema,
 });
 
 const updateSchema = z.object({
@@ -27,7 +28,7 @@ const updateSchema = z.object({
   excerpt: z.string().trim().max(500).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   tagIds: z.array(z.string().uuid()).max(10).optional(),
-  coverImagePath: z.string().trim().max(500).nullable().optional(),
+  coverImagePath: internalImagePathSchema,
 });
 
 /** 生成 slug：小写、去标点、保证唯一后缀 */
