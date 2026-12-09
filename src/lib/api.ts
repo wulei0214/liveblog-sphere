@@ -285,12 +285,13 @@ export interface UpdatePostInput {
 }
 
 export const postsApi = {
-  list(params: { limit?: number; search?: string; cursor?: string; categoryId?: string } = {}) {
+  list(params: { limit?: number; search?: string; cursor?: string; categoryId?: string; tagId?: string } = {}) {
     const qs = new URLSearchParams();
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.search) qs.set('search', params.search);
     if (params.cursor) qs.set('cursor', params.cursor);
     if (params.categoryId) qs.set('categoryId', params.categoryId);
+    if (params.tagId) qs.set('tagId', params.tagId);
     const suffix = qs.toString() ? `?${qs}` : '';
     return get<{ items: ApiPostSummary[]; nextCursor: string | null; hasMore: boolean }>(
       `/posts${suffix}`

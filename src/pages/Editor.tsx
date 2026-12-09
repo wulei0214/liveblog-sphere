@@ -2,8 +2,10 @@
  * 写作页（Create / Edit 共用编辑器）
  *
  * 交互：
- * - 标题 + Markdown 正文 + 摘要 + 分类 + 标签
- * - 自动保存草稿（防抖 3s，仅已有 id 时）
+ * - 标题 + Markdown 正文 + 摘要 + 标签
+ * - 2026-12-09 评审（D-03/D-04）：去掉必选分类（categoryId 仅在编辑已有文章时透传保留）；
+ *   标签改为必填、最多 3 个，不选不能发布
+ * - 自动保存草稿（停止输入 10 秒，仅已有 id 时）
  * - 「存草稿」/「发布」双出口
  * - 未保存离开时提示
  */
@@ -18,6 +20,8 @@ import { useToast } from '@/hooks/use-toast';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 200000;
+/** 标签上限（2026-12-09 评审 D-04：必填、最多 3 个） */
+const TAGS_MAX = 3;
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -37,6 +41,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   const [excerpt, setExcerpt] = useState('');
   const [coverPath, setCoverPath] = useState<string>('');
   const [preview, setPreview] = useState(false);
+  /** D-03：分类选择已移除；编辑旧文章时保留原值透传，避免保存时被清掉 */
   const [categoryId, setCategoryId] = useState<string>('');
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [taxonomy, setTaxonomy] = useState<ApiTaxonomy>({ categories: [], tags: [] });
@@ -96,6 +101,8 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   );
 
   const canSave = payload.title.length > 0 && payload.contentMarkdown.length > 0;
+  /** D-04：发布要求标签必填（草稿不强制） */
+  const canPublish = canSave && tagIds.length > 0;
 
   /** 保存（覆盖已有 id 或创建新稿） */
   const save = useCallback(
@@ -150,7 +157,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
     [canSave, saving, postId, payload, navigate, toast]
   );
 
-  /** 自动保存：内容变化后 3 秒 */
+  /** 自动保存：停止输入 10 秒后触发（负责人 2026-12-08 确认；此前的「3 秒」注释有误，代码一直按 10s 执行） */
   const markDirty = () => {
     dirtyRef.current = true;
     setSaveState('idle');
@@ -173,6 +180,10 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   }, []);
 
   const handlePublish = async () => {
+    if (tagIds.length === 0) {
+      toast({ title: '请先选择标签', description: `发布前请为文章选择 1–${TAGS_MAX} 个标签。`, variant: 'destructive' });
+      return;
+    }
     const savedPostId = await save({ silent: true });
     if (!savedPostId) return;
     try {
@@ -189,9 +200,15 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
   };
 
   const toggleTag = (tagIdValue: string) => {
-    setTagIds((prev) =>
-      prev.includes(tagIdValue) ? prev.filter((t) => t !== tagIdValue) : [...prev, tagIdValue]
-    );
+    setTagIds((prev) => {
+      if (prev.includes(tagIdValue)) return prev.filter((t) => t !== tagIdValue);
+      // D-04：最多 3 个，超出提示且不加入
+      if (prev.length >= TAGS_MAX) {
+        toast({ title: `最多选 ${TAGS_MAX} 个标签`, variant: 'destructive' });
+        return prev;
+      }
+      return [...prev, tagIdValue];
+    });
     markDirty();
   };
 
@@ -214,7 +231,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
 
   const saveLabel =
     saveState === 'saving'
-      ? '保存中…'
+      ? '编辑中…'
       : saveState === 'saved' && lastSavedAt
         ? `已保存 · ${lastSavedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`
         : saveState === 'error'
@@ -264,7 +281,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
           <button
             type="button"
             onClick={handlePublish}
-            disabled={!canSave || saving}
+            disabled={!canPublish || saving}
             className="flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
@@ -373,29 +390,12 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
         </div>
 
         <div>
-          <label htmlFor="category" className="mb-1.5 block text-sm font-medium">
-            分类
-          </label>
-          <select
-            id="category"
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              markDirty();
-            }}
-            className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm outline-none transition focus:border-primary/50"
-          >
-            <option value="">不分类</option>
-            {taxonomy.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {taxonomy.tags.length > 0 && (
+          {/* D-03：分类选择已移除（categoryId 数据链路保留，仅前台不再出现） */}
+          {taxonomy.tags.length > 0 ? (
             <>
-              <p className="mb-2 mt-6 text-sm font-medium">标签</p>
+              <p className="mb-2 text-sm font-medium">
+                标签 <span className="ml-1 text-xs font-normal text-destructive">必填，最多 {TAGS_MAX} 个</span>
+              </p>
               <div className="flex flex-wrap gap-2">
                 {taxonomy.tags.map((t) => {
                   const active = tagIds.includes(t.id);
@@ -404,6 +404,7 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
                       key={t.id}
                       type="button"
                       onClick={() => toggleTag(t.id)}
+                      aria-pressed={active}
                       className={`rounded-full px-3 py-1.5 text-xs transition ${
                         active
                           ? 'bg-primary text-primary-foreground'
@@ -416,7 +417,14 @@ const Editor: React.FC<EditorProps> = ({ mode }) => {
                   );
                 })}
               </div>
+              {tagIds.length === 0 && (
+                <p className="mt-2 text-xs text-muted-foreground">还没选标签——发布前需要至少 1 个。</p>
+              )}
             </>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              暂无可选标签，请联系管理员在「分类与标签」中创建后再发布。
+            </p>
           )}
         </div>
       </div>

@@ -3,7 +3,9 @@
  *
  * 交互约定：
  * - 搜索防抖 400ms，服务端检索，不本地过滤
- * - 分类切换重置分页
+ * - 2026-12-09 评审（D-03/D-04）：分类筛选条移除，标签横滑成为唯一筛选维度；
+ *   categoryId 参数链路保留（服务端 + API 客户端），仅前台不再出现
+ * - 标签切换重置分页
  * - 「加载更多」游标追加，不重复不遗漏
  * - 无多余小字：只在必要处给数量与状态
  */
@@ -23,7 +25,7 @@ const Index = () => {
 
   const [posts, setPosts] = useState<ApiPostSummary[]>([]);
   const [taxonomy, setTaxonomy] = useState<ApiTaxonomy>({ categories: [], tags: [] });
-  const [categoryId, setCategoryId] = useState<string>('');
+  const [tagId, setTagId] = useState<string>('');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
@@ -57,7 +59,7 @@ const Index = () => {
       const res = await api.posts.list({
         limit: PAGE_SIZE,
         search: searchQuery || undefined,
-        categoryId: categoryId || undefined,
+        tagId: tagId || undefined,
       });
       if (id !== requestId.current) return; // 已被新请求取代
       setPosts(res.items);
@@ -73,7 +75,7 @@ const Index = () => {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [searchQuery, categoryId]);
+  }, [searchQuery, tagId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -88,7 +90,7 @@ const Index = () => {
       const res = await api.posts.list({
         limit: PAGE_SIZE,
         search: searchQuery || undefined,
-        categoryId: categoryId || undefined,
+        tagId: tagId || undefined,
         cursor,
       });
       setPosts((prev) => [...prev, ...res.items]);
@@ -101,11 +103,21 @@ const Index = () => {
     }
   };
 
-  const hasFilter = Boolean(searchQuery || categoryId);
+  const hasFilter = Boolean(searchQuery || tagId);
   const clearFilters = () => {
     setSearchInput('');
-    setCategoryId('');
+    setTagId('');
   };
+
+  /** 今日（本地时区 0 点后）发布的文章数——来自已加载的第一页，仅作参考计数（A-03） */
+  const newTodayCount = (() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    return posts.filter((p) => {
+      const t = new Date(p.published_at ?? p.created_at);
+      return t >= start;
+    }).length;
+  })();
 
   return (
     <>
@@ -138,6 +150,21 @@ const Index = () => {
               </>
             )}
           </h1>
+          {/* 成员：今日新文章数（A-03），点击平滑滚动到列表 */}
+          {isActiveMember && (
+            <p className="mt-5 animate-rise delay-1 text-[15px] text-muted-foreground">
+              <a
+                href="#post-list"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById('post-list')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="border-b border-dashed border-muted-foreground/50 transition hover:text-foreground"
+              >
+                今天有 <b className="font-semibold text-foreground">{newTodayCount} 篇新文章</b> →
+              </a>
+            </p>
+          )}
           <div className="mt-10 flex flex-wrap items-center gap-3 animate-rise delay-2">
             {isAuthenticated ? (
               <Link
@@ -181,33 +208,33 @@ const Index = () => {
         </div>
       </section>
 
-      {/* 分类筛选 */}
-      {taxonomy.categories.length > 0 && (
+      {/* 标签筛选（2026-12-09 评审：取代分类筛选条；无标签时不显示） */}
+      {taxonomy.tags.length > 0 && (
         <div className="sticky top-16 z-30 border-b border-border bg-background/80 backdrop-blur-xl">
           <div className="mx-auto flex w-full max-w-6xl items-center gap-1 overflow-x-auto px-6 py-3 sm:px-8">
             <button
               type="button"
-              onClick={() => setCategoryId('')}
+              onClick={() => setTagId('')}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm transition ${
-                !categoryId
+                !tagId
                   ? 'bg-foreground text-background'
                   : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
               }`}
             >
               全部
             </button>
-            {taxonomy.categories.map((category) => (
+            {taxonomy.tags.map((tag) => (
               <button
-                key={category.id}
+                key={tag.id}
                 type="button"
-                onClick={() => setCategoryId(categoryId === category.id ? '' : category.id)}
+                onClick={() => setTagId(tagId === tag.id ? '' : tag.id)}
                 className={`shrink-0 rounded-full px-4 py-1.5 text-sm transition ${
-                  categoryId === category.id
+                  tagId === tag.id
                     ? 'bg-foreground text-background'
                     : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
-                {category.name}
+                {tag.name}
               </button>
             ))}
           </div>
@@ -215,7 +242,7 @@ const Index = () => {
       )}
 
       {/* 文章列表 —— jbenergies 式章节编号 */}
-      <main ref={listRef} className="mx-auto w-full max-w-6xl px-6 pb-20 pt-14 sm:px-8">
+      <main id="post-list" ref={listRef} className="mx-auto w-full max-w-6xl px-6 pb-20 pt-14 sm:px-8">
         {!loading && !error && (
           <div className="reveal mb-10">
             <p className="section-eyebrow">

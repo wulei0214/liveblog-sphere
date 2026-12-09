@@ -18,7 +18,7 @@ const createSchema = z.object({
   contentMarkdown: z.string().trim().min(1).max(200_000),
   excerpt: z.string().trim().max(500).optional(),
   categoryId: z.string().uuid().nullable().optional(),
-  tagIds: z.array(z.string().uuid()).max(10).optional(),
+  tagIds: z.array(z.string().uuid()).max(3, '标签最多 3 个').optional(),
   coverImagePath: internalImagePathSchema,
 });
 
@@ -27,7 +27,7 @@ const updateSchema = z.object({
   contentMarkdown: z.string().trim().min(1).max(200_000).optional(),
   excerpt: z.string().trim().max(500).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
-  tagIds: z.array(z.string().uuid()).max(10).optional(),
+  tagIds: z.array(z.string().uuid()).max(3, '标签最多 3 个').optional(),
   coverImagePath: internalImagePathSchema,
 });
 
@@ -57,13 +57,15 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
         cursor: z.string().max(64).optional(),
         /** 搜索关键词（标题/摘要/正文） */
         search: z.string().trim().max(100).optional(),
-        /** 分类过滤 */
+        /** 分类过滤（前台已隐藏，参数保留供恢复） */
         categoryId: z.string().uuid().optional(),
+        /** 标签过滤（2026-12-09 评审：标签取代分类成为唯一筛选维度） */
+        tagId: z.string().uuid().optional(),
       })
       .safeParse(request.query);
-    const { limit, cursor, search, categoryId } = q.success
+    const { limit, cursor, search, categoryId, tagId } = q.success
       ? q.data
-      : { limit: 24, cursor: undefined, search: undefined, categoryId: undefined };
+      : { limit: 24, cursor: undefined, search: undefined, categoryId: undefined, tagId: undefined };
 
     const params: unknown[] = [];
     let where: string;
@@ -82,6 +84,12 @@ export default async function postRoutes(app: FastifyInstance): Promise<void> {
     if (categoryId) {
       params.push(categoryId);
       where = `${where} AND p.category_id = $${params.length}`;
+    }
+
+    // 标签过滤：经 post_tags 关联表（不重复计数）
+    if (tagId) {
+      params.push(tagId);
+      where = `${where} AND EXISTS (SELECT 1 FROM post_tags pt WHERE pt.post_id = p.id AND pt.tag_id = $${params.length})`;
     }
 
     // 服务端搜索：标题、摘要、正文（M1-07）

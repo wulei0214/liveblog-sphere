@@ -11,7 +11,7 @@ import { query, queryOne } from '../db.ts';
 import { HttpError, optionalAuth, requireMember } from '../middleware/auth.ts';
 
 const createSchema = z.object({
-  content: z.string().trim().min(1, '评论内容不能为空').max(4000),
+  content: z.string().trim().min(10, '评论至少 10 个字').max(4000),
   parentId: z.string().uuid().nullable().optional(),
 });
 
@@ -51,7 +51,10 @@ export default async function commentRoutes(app: FastifyInstance): Promise<void>
   app.post('/posts/:postId/comments', { preHandler: requireMember }, async (request, reply) => {
     const { postId } = request.params as { postId: string };
     const parsed = createSchema.safeParse(request.body);
-    if (!parsed.success) throw new HttpError(400, 'validation', '评论内容不合法');
+    if (!parsed.success) {
+      const msg = parsed.error.issues[0]?.message ?? '评论内容不合法';
+      throw new HttpError(400, 'validation', msg === '评论至少 10 个字' ? msg : '评论内容不合法');
+    }
     const { content, parentId } = parsed.data;
     const authorId = request.actor!.profileId!;
 
@@ -89,7 +92,7 @@ export default async function commentRoutes(app: FastifyInstance): Promise<void>
     const actorId = request.actor!.profileId!;
 
     const schema = z.object({
-      content: z.string().trim().min(1, '评论内容不能为空').max(4000),
+      content: z.string().trim().min(10, '评论至少 10 个字').max(4000),
     });
     const parsed = schema.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, 'validation', parsed.error.issues[0]?.message ?? '评论不合法');

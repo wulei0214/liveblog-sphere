@@ -2,6 +2,7 @@
  * 评论区（重写：对接 /api/posts/:id/comments）
  *
  * 规则由服务端保证：仅 active 成员可评论、最多一级回复、作者身份来自会话。
+ * 评论最少 10 个字（规格 7.2 / 2026-12-09 A-04）：前端实时计数并拦截，服务端 zod 同步校验。
  * 前端只做呈现与本地状态更新。
  */
 import React, { useState } from 'react';
@@ -11,6 +12,9 @@ import { zhCN } from 'date-fns/locale';
 import { Loader2, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { api, type ApiComment } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+
+/** 评论最少字数（空白字符不计入） */
+const COMMENT_MIN = 10;
 
 interface CommentSectionProps {
   postId: string;
@@ -54,11 +58,15 @@ const CommentSection: React.FC<CommentSectionProps> = ({
 
   const tree = buildTree(comments);
 
+  /** 有效字数：去掉全部空白字符后（与验收标准「空白字符不计入」一致） */
+  const validLen = content.replace(/\s/g, '').length;
+  const canSubmitComment = validLen >= COMMENT_MIN;
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = content.trim();
-    if (!trimmed) {
-      toast({ title: '评论内容不能为空', variant: 'destructive' });
+    if (trimmed.replace(/\s/g, '').length < COMMENT_MIN) {
+      toast({ title: `评论至少 ${COMMENT_MIN} 个字`, variant: 'destructive' });
       return;
     }
     if (submitting) return;
@@ -274,13 +282,25 @@ const CommentSection: React.FC<CommentSectionProps> = ({
               onChange={(e) => setContent(e.target.value)}
               rows={4}
               maxLength={4000}
-              placeholder="写下你的看法…"
+              placeholder="写下你的看法…（至少 10 个字）"
               className="w-full resize-y rounded-xl border border-input bg-card p-4 text-[15px] leading-relaxed outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
             />
-            <div className="mt-3 flex items-center justify-end">
+            <div className="mt-3 flex items-center justify-between">
+              <span
+                aria-live="polite"
+                className={`text-xs ${
+                  content.length === 0
+                    ? 'text-muted-foreground'
+                    : canSubmitComment
+                      ? 'text-emerald-600'
+                      : 'text-muted-foreground'
+                }`}
+              >
+                {validLen} / {COMMENT_MIN} 字起{canSubmitComment ? ' ✓' : ''}
+              </span>
               <button
                 type="submit"
-                disabled={!content.trim() || submitting}
+                disabled={!canSubmitComment || submitting}
                 className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {submitting && <Loader2 size={15} className="animate-spin" />}
